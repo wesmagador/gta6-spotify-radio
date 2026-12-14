@@ -1,44 +1,77 @@
-# GTA 6 Custom Radio (`ViceRadio.asi` — Vice Classics MP3 & Vice Tops Spotify)
+# ViceRadio — Rádios Extras no Estilo GTA VI + Áudio 3D + Spotify Direto
 
-Mod em C++17 para **Grand Theft Auto VI** (ViceHook 0.3.2 / Vodka / Larp) que adiciona **2 estações de rádio personalizadas** com HUD neon e controle de volume independente:
+Plugin `.asi` (**ViceHook**) para **GTA VI (PC)** que adiciona um **carrossel horizontal idêntico ao HUD de rádio do GTA VI** com **duas estações extras** (sem substituir nem alterar nenhuma rádio original da Rockstar), **áudio espacial 3D abafado vindo do carro após sair dele** e integração **direta com o Spotify** (sem exigir o Spotify Desktop aberto).
 
-1. **`Vice Classics`** — Toca suas músicas locais colocadas em `mods\musics\` (**aceita estritamente arquivos `.mp3`**), com leitura de tags ID3v1/ID3v2 (`Artista - Música`), barra de progresso e ordem aleatória ou sequencial.
-2. **`Vice Tops`** — Rádio integrada ao **Spotify**:
-   - **Plug & Play (sem precisar de chave de API):** detecta o **Spotify Desktop** aberto no PC, lê artista/música ao vivo pelo título da janela, controla Play/Pause/Próxima/Anterior sem tirar o foco do jogo e ajusta o volume/mudo exclusivo do `Spotify.exe` via **Windows WASAPI** (`ISimpleAudioVolume`).
-   - **Opcional (Spotify Web API):** você pode informar `spotify_uri` (para abrir uma playlist direto pelo menu) e `spotify_access_token` no `ViceRadio.ini` para consultar/controlar via `api.spotify.com`.
+## O que vem nas rádios extras
 
----
+1. **`RÁDIO DO JOGO`** — mantém todas as rádios originais do GTA VI intactas. Se você girar a roda nativa do jogo, o mod devolve o controle automaticamente.
+2. **`VICE CLASSICS`** — rádio retrô que lê **apenas arquivos `.mp3`** dentro da pasta `mods\musics\` (com tags ID3 e ordem aleatória ou sequencial).
+3. **`VICE TOPS`** — rádio **integrada diretamente ao Spotify**, sem depender do aplicativo Spotify Desktop, com opção no `ViceRadio.ini` para escolher entre **`premium`** (padrão) e **`free`**.
+4. **`DESLIGADO`** — desliga as rádios customizadas.
 
-## Como Instalar
+## Áudio 3D de Rádio do Carro (Estilo GTA)
 
-1. Copie [`dist/ViceRadio.asi`](dist/ViceRadio.asi) e [`dist/ViceRadio.ini`](dist/ViceRadio.ini) para a pasta `mods` do seu runner:
-   - **Vodka:** `%LOCALAPPDATA%\larp\mods\`
-   - **Larp-AMD:** `%LOCALAPPDATA%\CNF-Larp-AMD\mods\`
-2. Crie (ou use a já criada) pasta **`musics`** dentro de `mods\`:
-   - Ex.: `%LOCALAPPDATA%\larp\mods\musics\`
-   - Coloque nela suas músicas **`.mp3`** para a rádio **`Vice Classics`** *(outros formatos são ignorados)*.
-3. Para a rádio **`Vice Tops`**, basta deixar o aplicativo **Spotify** aberto no Windows (ou usar o botão `Abrir App / Playlist Spotify` no menu `F6`).
+- **Dentro do veículo:** áudio estéreo limpo e completo (`muffle = 0`).
+- **Ao sair do carro:** a música continua tocando **suavemente e abafada vindo de dentro do veículo** (filtro passa-baixas acústico + atenuação pela distância até ~30 metros + balanço estéreo esquerda/direita conforme você anda e vira a câmera em volta do carro).
 
----
+## Controles
 
-## Controles no Jogo
+- **`F6`** — Abre / fecha o carrossel visual de rádios estilo GTA VI
+- **`F7`** — Troca rapidamente para a próxima estação (`Rádio do Jogo` -> `Vice Classics` -> `Vice Tops` -> `Desligado`)
+- **Com o carrossel aberto (`F6`):**
+  - `Seta Esquerda / Direita` ou `L1 / R1` (controle): muda de estação
+  - `X` ou `Delete`: desliga (`DESLIGADO`)
+  - `N` / `]` e `B` / `[`: próxima / anterior faixa
+  - `Seta Cima / Baixo`: volume (`0–100%`)
+  - `P`: pausar / retomar
+  - `R`: reescanear a pasta `mods\musics\`
 
-| Tecla | Função |
-|---|---|
-| **`F6`** | Abre/fecha o menu **`VICE RADIO [F6]`** |
-| **`F7`** | Alterna rápido entre as rádios: **`RADIO OFF` → `VICE CLASSICS [MP3]` → `VICE TOPS [SPOTIFY]`** |
-| **`Numpad 6`** / **`Numpad 4`** | Próxima / Música anterior |
-| **`Numpad 5`** | Tocar / Pausar |
-| **`Numpad +`** / **`Numpad -`** | Aumentar / Diminuir volume da rádio |
+> Sem conflito com `F1` (`Reflex2`), `F3` / `F4` / `T` / `Y` (`ViMPPlus`), `F8` (`Coop4P`) ou `PageUp/PageDown`.
 
-- **Somente no veículo / A pé:** no menu `F6` você escolhe se a rádio pausa automaticamente ao sair do carro (`SOMENTE NO VEICULO`, padrão) ou continua tocando a pé (`A PE E VEICULO`).
-- **Auto-silenciamento:** ao trocar de `Vice Tops` para `Vice Classics` ou `RADIO OFF` (ou sair do carro), o Spotify é pausado e silenciado automaticamente via WASAPI para não sobrepor com o áudio do jogo.
+## Como Configurar o Spotify (`mods\ViceRadio.ini`)
 
----
+No arquivo `ViceRadio.ini` dentro da pasta `mods\`:
 
-## Compilação e Testes
+```ini
+[vice_radio]
+station=0
+volume=80
+shuffle=1
+outside_range_meters=30
+play_outside_car=1
+show_banner=1
 
-Requer **Zig C++** em `build.bat`:
+[spotify]
+; premium = padrao nativo (faixas completas via Web Playback SDK)
+; free    = playlist direta sem login (sem Spotify Desktop)
+spotify_mode=premium
+spotify_playlist=https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M
+spotify_client_id=
+spotify_port=27654
+spotify_refresh_token=
+```
+
+### Modo `premium` (Padrão)
+Para reproduzir faixas completas direto da sua conta **Spotify Premium** pelo **Spotify Web Playback SDK** embutido:
+1. Acesse [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) e crie um app gratuito.
+2. Em **Redirect URIs**, adicione: `http://127.0.0.1:27654/callback`
+3. Copie o **Client ID** e cole em `spotify_client_id=` no `ViceRadio.ini`.
+4. Ao selecionar `VICE TOPS` no jogo pela primeira vez, faça o login único OAuth — o `spotify_refresh_token` fica salvo no `.ini` para os próximos jogos.
+   *(Se `spotify_client_id=` ficar vazio, a rádio toca automaticamente via stream direto da playlist para você já ouvir música imediatamente).*
+
+### Modo `free`
+Altere `spotify_mode=free` no `ViceRadio.ini`:
+- Não precisa de conta Premium nem Client ID; busca as faixas diretamente da playlist configurada em `spotify_playlist=` e reproduz com áudio 3D completo dentro/fora do carro.
+
+## Instalação
+
+Copie para a pasta `mods\` do seu runner (ex.: `C:\Users\Wesley\AppData\Local\larp\mods\`):
+- `dist\ViceRadio.asi`
+- `dist\ViceRadio.ini`
+- `dist\radio_icons\` (`radio_native.png`, `vice_classics.png`, `vice_tops.png`, `radio_off.png`)
+- Crie a pasta `mods\musics\` e coloque seus arquivos **`.mp3`** lá dentro.
+
+## Compilação (Zig)
 
 ```bat
 build.bat

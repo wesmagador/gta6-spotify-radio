@@ -15,6 +15,8 @@
 #include <thread>
 #include <vector>
 
+#include "spatial_audio.h"
+
 namespace vice_radio {
 
 inline std::string wideToUtf8(const std::wstring& ws) {
@@ -200,6 +202,8 @@ struct Mp3Track {
     std::string displayLabel;
 };
 
+#ifndef VICERADIO_NO_MF
+
 class Mp3Station {
 public:
     ~Mp3Station() { shutdown(); }
@@ -208,18 +212,15 @@ public:
         if (running_.load()) return;
         dir_ = musicsDir;
         scanFolder(dir_);
+        player_.start();
         running_.store(true);
-        worker_ = std::thread(&Mp3Station::workerLoop, this);
     }
 
     void shutdown() {
         if (!running_.exchange(false)) return;
-        {
-            std::lock_guard<std::mutex> lk(cmdMtx_);
-            cmds_.push({CmdType::STOP_AND_CLOSE, 0});
-        }
-        cv_.notify_all();
-        if (worker_.joinable()) worker_.join();
+        player_.shutdown();
+        playing_.store(false);
+        hasOpenedTrack_ = false;
     }
 
     size_t scanFolder(const std::wstring& dir) {
@@ -266,26 +267,90 @@ public:
         rebuildOrderLocked();
         if (tracks_.empty()) {
             curTrackLabel_ = "Pasta mods\\musics vazia (.mp3)";
-        } else if (curOrderPos_ >= order_.size()) {
-            curOrderPos_ = 0;
-            updateLabelLocked();
         } else {
+            if (curOrderPos_ >= order_.size()) curOrderPos_ = 0;
             updateLabelLocked();
         }
         return tracks_.size();
     }
 
-    void play() { enqueue(CmdType::PLAY, 0); }
-    void pause() { enqueue(CmdType::PAUSE, 0); }
-    void togglePlayPause() { enqueue(CmdType::TOGGLE, 0); }
-    void next() { enqueue(CmdType::NEXT, 0); }
-    void prev() { enqueue(CmdType::PREV, 0); }
-    void setVolume(int vol0to100) { enqueue(CmdType::VOLUME, std::clamp(vol0to100, 0, 100)); }
-    void setShuffle(bool shuf) { enqueue(CmdType::SHUFFLE, shuf ? 1 : 0); }
+    void play() {
+        std::wstring pathToOpen;
+        bool needOpen = false;
+        {
+            std::lock_guard<std::mutex> lk(dataMtx_);
+            if (tracks_.empty() || order_.empty()) {
+                player_.stop();
+                playing_.store(false);
+                hasOpenedTrack_ = false;
+                curTrackLabel_ = "Pasta mods\\musics vazia (.mp3)";
+                return;
+            }
+            if (!hasOpenedTrack_) {
+                size_t idx = order_[curOrderPos_ % order_.size()];
+                pathToOpen = tracks_[idx].path;
+                updateLabelLocked();
+                needOpen = true;
+            }
+        }
+        if (needOpen) {
+            player_.playFile(pathToOpen);
+            hasOpenedTrack_ = true;
+            playing_.store(true);
+            trackChangeSeq_.fetch_add(1);
+        } else {
+            player_.setPaused(false);
+            playing_.store(true);
+        }
+    }
+
+    void pause() {
+        if (!playing_.exchange(false)) return;
+        player_.setPaused(true);
+    }
+
+    void stop() {
+        playing_.store(false);
+        hasOpenedTrack_ = false;
+        player_.stop();
+    }
+
+    void togglePlayPause() {
+        if (playing_.load()) {
+            pause();
+        } else {
+            play();
+        }
+    }
+
+    void next() { stepTrack(1); }
+    void prev() { stepTrack(-1); }
 
     void rescan() {
         scanFolder(dir_);
-        enqueue(CmdType::RESCAN_REFRESH, 0);
+        if (playing_.load()) {
+            hasOpenedTrack_ = false;
+            play();
+        }
+    }
+
+    void setShuffle(bool shuf) {
+        shuffle_.store(shuf);
+        std::lock_guard<std::mutex> lk(dataMtx_);
+        rebuildOrderLocked();
+        updateLabelLocked();
+    }
+
+    void setSpatial(float gain, float pan, float muffle) {
+        player_.setSpatial(gain, pan, muffle);
+    }
+
+    // Call periodically from script tick so finished tracks auto-advance.
+    void tick() {
+        if (!running_.load() || !playing_.load()) return;
+        if (player_.consumeTrackEnded()) {
+            stepTrack(1);
+        }
     }
 
     size_t trackCount() const {
@@ -299,18 +364,9 @@ public:
     }
 
     bool isPlaying() const { return playing_.load(); }
-    float progress01() const { return progress_.load(); }
     uint64_t trackChangeSeq() const { return trackChangeSeq_.load(); }
 
 private:
-    enum class CmdType { PLAY, PAUSE, TOGGLE, NEXT, PREV, VOLUME, SHUFFLE, RESCAN_REFRESH, STOP_AND_CLOSE };
-    struct Cmd {
-        CmdType type;
-        int arg;
-    };
-
-    using PfnMciSendStringW = DWORD(WINAPI*)(LPCWSTR, LPWSTR, UINT, HANDLE);
-
     std::wstring dir_;
     mutable std::mutex dataMtx_;
     std::vector<Mp3Track> tracks_;
@@ -320,34 +376,11 @@ private:
 
     std::atomic<bool> running_{false};
     std::atomic<bool> playing_{false};
-    std::atomic<int> volume_{75};
+    std::atomic<bool> hasOpenedTrack_{false};
     std::atomic<bool> shuffle_{true};
-    std::atomic<float> progress_{0.0f};
     std::atomic<uint64_t> trackChangeSeq_{0};
 
-    std::mutex cmdMtx_;
-    std::condition_variable cv_;
-    std::queue<Cmd> cmds_;
-    std::thread worker_;
-
-    bool aliasOpen_ = false;
-    std::wstring openedPath_;
-    ULONGLONG openedAtMs_ = 0;
-    PfnMciSendStringW mciSend_ = nullptr;
-    HMODULE winmm_ = nullptr;
-
-    void enqueue(CmdType t, int arg) {
-        if (!running_.load()) {
-            if (t == CmdType::VOLUME) volume_.store(arg);
-            if (t == CmdType::SHUFFLE) shuffle_.store(arg != 0);
-            return;
-        }
-        {
-            std::lock_guard<std::mutex> lk(cmdMtx_);
-            cmds_.push({t, arg});
-        }
-        cv_.notify_one();
-    }
+    SpatialMp3Player player_;
 
     void rebuildOrderLocked() {
         order_.resize(tracks_.size());
@@ -368,205 +401,34 @@ private:
         }
     }
 
-    DWORD mci(const std::wstring& cmd, std::wstring* out = nullptr) {
-        if (!mciSend_) return 1;
-        wchar_t buf[256]{};
-        DWORD rc = mciSend_(cmd.c_str(), buf, out ? 255 : 0, nullptr);
-        if (out && rc == 0) *out = buf;
-        return rc;
-    }
-
-    void closeAlias() {
-        if (aliasOpen_) {
-            mci(L"stop vice_classics_mp3");
-            mci(L"close vice_classics_mp3");
-            aliasOpen_ = false;
-            openedPath_.clear();
-            progress_.store(0.0f);
-        }
-    }
-
-    void applyVolumeMci() {
-        if (!aliasOpen_) return;
-        int v = std::clamp(volume_.load(), 0, 100) * 10;  // MCI 0..1000
-        wchar_t cmd[96]{};
-        std::swprintf(cmd, 96, L"setaudio vice_classics_mp3 volume to %d", v);
-        mci(cmd);
-    }
-
-    bool openCurrentAndPlay(bool startPlaying) {
-        Mp3Track tr{};
-        {
-            std::lock_guard<std::mutex> lk(dataMtx_);
-            if (tracks_.empty() || order_.empty()) {
-                closeAlias();
-                playing_.store(false);
-                curTrackLabel_ = "Pasta mods\\musics vazia (.mp3)";
-                return false;
-            }
-            size_t idx = order_[curOrderPos_ % order_.size()];
-            tr = tracks_[idx];
-            curTrackLabel_ = tr.displayLabel;
-        }
-
-        closeAlias();
-        std::wstring openCmd = L"open \"" + tr.path + L"\" type mpegvideo alias vice_classics_mp3";
-        if (mci(openCmd) != 0) {
-            // Fallback without type specifier
-            openCmd = L"open \"" + tr.path + L"\" alias vice_classics_mp3";
-            if (mci(openCmd) != 0) {
-                playing_.store(false);
-                return false;
-            }
-        }
-        aliasOpen_ = true;
-        openedPath_ = tr.path;
-        openedAtMs_ = GetTickCount64();
-        mci(L"set vice_classics_mp3 time format milliseconds");
-        applyVolumeMci();
-
-        if (startPlaying) {
-            if (mci(L"play vice_classics_mp3") == 0) {
-                playing_.store(true);
-                trackChangeSeq_.fetch_add(1);
-                return true;
-            }
-        }
-        playing_.store(false);
-        return false;
-    }
-
     void stepTrack(int delta) {
-        size_t n = 0;
+        std::wstring pathToOpen;
         {
             std::lock_guard<std::mutex> lk(dataMtx_);
-            n = order_.size();
-            if (n > 0) {
-                if (delta >= 0) {
-                    curOrderPos_ = (curOrderPos_ + 1) % n;
-                } else {
-                    curOrderPos_ = (curOrderPos_ + n - 1) % n;
-                }
-                updateLabelLocked();
+            size_t n = order_.size();
+            if (n == 0 || tracks_.empty()) {
+                player_.stop();
+                playing_.store(false);
+                hasOpenedTrack_ = false;
+                curTrackLabel_ = "Pasta mods\\musics vazia (.mp3)";
+                return;
             }
-        }
-        if (n > 0) {
-            openCurrentAndPlay(true);
-        }
-    }
-
-    void workerLoop() {
-        winmm_ = LoadLibraryW(L"winmm.dll");
-        if (winmm_) {
-            mciSend_ = reinterpret_cast<PfnMciSendStringW>(GetProcAddress(winmm_, "mciSendStringW"));
-        }
-
-        while (running_.load()) {
-            Cmd cmd{CmdType::PLAY, 0};
-            bool hasCmd = false;
-            {
-                std::unique_lock<std::mutex> lk(cmdMtx_);
-                if (cmds_.empty()) {
-                    cv_.wait_for(lk, std::chrono::milliseconds(220));
-                }
-                if (!cmds_.empty()) {
-                    cmd = cmds_.front();
-                    cmds_.pop();
-                    hasCmd = true;
-                }
+            if (delta >= 0) {
+                curOrderPos_ = (curOrderPos_ + 1) % n;
+            } else {
+                curOrderPos_ = (curOrderPos_ + n - 1) % n;
             }
-
-            if (hasCmd) {
-                switch (cmd.type) {
-                    case CmdType::STOP_AND_CLOSE:
-                        closeAlias();
-                        playing_.store(false);
-                        break;
-                    case CmdType::PLAY:
-                        if (!aliasOpen_) {
-                            openCurrentAndPlay(true);
-                        } else if (!playing_.load()) {
-                            applyVolumeMci();
-                            if (mci(L"resume vice_classics_mp3") != 0) {
-                                mci(L"play vice_classics_mp3");
-                            }
-                            playing_.store(true);
-                        }
-                        break;
-                    case CmdType::PAUSE:
-                        if (aliasOpen_ && playing_.load()) {
-                            mci(L"pause vice_classics_mp3");
-                        }
-                        playing_.store(false);
-                        break;
-                    case CmdType::TOGGLE:
-                        if (playing_.load()) {
-                            if (aliasOpen_) mci(L"pause vice_classics_mp3");
-                            playing_.store(false);
-                        } else {
-                            if (!aliasOpen_) {
-                                openCurrentAndPlay(true);
-                            } else {
-                                applyVolumeMci();
-                                if (mci(L"resume vice_classics_mp3") != 0) {
-                                    mci(L"play vice_classics_mp3");
-                                }
-                                playing_.store(true);
-                            }
-                        }
-                        break;
-                    case CmdType::NEXT:
-                        stepTrack(1);
-                        break;
-                    case CmdType::PREV:
-                        stepTrack(-1);
-                        break;
-                    case CmdType::VOLUME:
-                        volume_.store(cmd.arg);
-                        applyVolumeMci();
-                        break;
-                    case CmdType::SHUFFLE: {
-                        shuffle_.store(cmd.arg != 0);
-                        std::lock_guard<std::mutex> lk(dataMtx_);
-                        rebuildOrderLocked();
-                        updateLabelLocked();
-                        break;
-                    }
-                    case CmdType::RESCAN_REFRESH:
-                        if (playing_.load()) openCurrentAndPlay(true);
-                        break;
-                }
-                continue;
-            }
-
-            // Periodic playback status & auto-advance polling
-            if (aliasOpen_ && playing_.load()) {
-                std::wstring modeStr;
-                if (mci(L"status vice_classics_mp3 mode", &modeStr) == 0) {
-                    if (modeStr == L"stopped" && (GetTickCount64() - openedAtMs_ > 400)) {
-                        stepTrack(1);
-                        continue;
-                    }
-                }
-                std::wstring posStr, lenStr;
-                if (mci(L"status vice_classics_mp3 position", &posStr) == 0 &&
-                    mci(L"status vice_classics_mp3 length", &lenStr) == 0) {
-                    double p = _wtof(posStr.c_str());
-                    double l = _wtof(lenStr.c_str());
-                    if (l > 1.0) {
-                        progress_.store(static_cast<float>(std::clamp(p / l, 0.0, 1.0)));
-                    }
-                }
-            }
+            size_t idx = order_[curOrderPos_ % n];
+            pathToOpen = tracks_[idx].path;
+            updateLabelLocked();
         }
-
-        closeAlias();
-        if (winmm_) {
-            FreeLibrary(winmm_);
-            winmm_ = nullptr;
-            mciSend_ = nullptr;
-        }
+        player_.playFile(pathToOpen);
+        hasOpenedTrack_ = true;
+        playing_.store(true);
+        trackChangeSeq_.fetch_add(1);
     }
 };
+
+#endif  // VICERADIO_NO_MF
 
 }  // namespace vice_radio
