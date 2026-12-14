@@ -467,6 +467,16 @@ public:
         return curTrackLabel_;
     }
 
+    std::string currentTrackTitle() const {
+        std::lock_guard<std::mutex> lk(labelMtx_);
+        return curTitle_;
+    }
+
+    std::string currentTrackArtist() const {
+        std::lock_guard<std::mutex> lk(labelMtx_);
+        return curArtist_;
+    }
+
 private:
     enum class FreeCmd { PREFETCH_ONLY, FETCH_PLAYLIST, PLAY, PLAY_INDEX, NEXT, PREV };
 
@@ -497,6 +507,8 @@ private:
 
     mutable std::mutex labelMtx_;
     std::string curTrackLabel_ = "Vice Tops - Conectando ao Spotify...";
+    std::string curTitle_ = "Conectando ao Spotify...";
+    std::string curArtist_ = "Vice Tops";
 
     std::mutex freeMtx_;
     std::condition_variable cv_;
@@ -521,6 +533,21 @@ private:
     void setLabel(const std::string& s) {
         std::lock_guard<std::mutex> lk(labelMtx_);
         curTrackLabel_ = s;
+        size_t dash = s.find(" - ");
+        if (dash != std::string::npos) {
+            curArtist_ = trimUtf8(s.substr(0, dash));
+            curTitle_ = trimUtf8(s.substr(dash + 3));
+        } else {
+            curTitle_ = s;
+            curArtist_ = "Spotify";
+        }
+    }
+
+    void setTrackMeta(const std::string& title, const std::string& artist) {
+        std::lock_guard<std::mutex> lk(labelMtx_);
+        curTitle_ = title.empty() ? "Vice Tops" : title;
+        curArtist_ = artist.empty() ? "Spotify" : artist;
+        curTrackLabel_ = artist.empty() ? curTitle_ : (curArtist_ + " - " + curTitle_);
     }
 
     void enqueueFreeCmd(FreeCmd c) {
@@ -655,7 +682,7 @@ private:
                 size_t idx = freeOrder_[freePos_ % freeOrder_.size()];
                 tr = freeTracks_[idx];
             }
-            setLabel(tr.artist.empty() ? tr.title : (tr.artist + " - " + tr.title));
+            setTrackMeta(tr.title, tr.artist);
 
             std::wstring host, path;
             std::string mp3Bytes;

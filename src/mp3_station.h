@@ -301,6 +301,8 @@ public:
         rebuildOrderLocked();
         if (tracks_.empty()) {
             curTrackLabel_ = "Pasta mods\\musics vazia (.mp3)";
+            curTrackTitle_ = "Pasta mods\\musics vazia";
+            curTrackArtist_ = "Adicione arquivos .mp3";
         } else {
             if (curOrderPos_ >= order_.size()) curOrderPos_ = 0;
             updateLabelLocked();
@@ -318,6 +320,8 @@ public:
                 playing_.store(false);
                 hasOpenedTrack_ = false;
                 curTrackLabel_ = "Pasta mods\\musics vazia (.mp3)";
+                curTrackTitle_ = "Pasta mods\\musics vazia";
+                curTrackArtist_ = "Adicione arquivos .mp3";
                 return;
             }
             if (!hasOpenedTrack_) {
@@ -438,6 +442,16 @@ public:
         return curTrackLabel_;
     }
 
+    std::string currentTrackTitle() const {
+        std::lock_guard<std::mutex> lk(dataMtx_);
+        return curTrackTitle_;
+    }
+
+    std::string currentTrackArtist() const {
+        std::lock_guard<std::mutex> lk(dataMtx_);
+        return curTrackArtist_;
+    }
+
     bool isPlaying() const { return playing_.load(); }
     uint64_t trackChangeSeq() const { return trackChangeSeq_.load(); }
 
@@ -448,6 +462,8 @@ private:
     std::vector<size_t> order_;
     size_t curOrderPos_ = 0;
     std::string curTrackLabel_ = "Pasta mods\\musics vazia (.mp3)";
+    std::string curTrackTitle_ = "Pasta mods\\musics vazia";
+    std::string curTrackArtist_ = "Adicione arquivos .mp3";
 
     std::atomic<bool> running_{false};
     std::atomic<bool> playing_{false};
@@ -470,9 +486,13 @@ private:
     void updateLabelLocked() {
         if (tracks_.empty() || order_.empty()) {
             curTrackLabel_ = "Pasta mods\\musics vazia (.mp3)";
+            curTrackTitle_ = "Pasta mods\\musics vazia";
+            curTrackArtist_ = "Adicione arquivos .mp3";
         } else {
             size_t idx = order_[curOrderPos_ % order_.size()];
             curTrackLabel_ = tracks_[idx].displayLabel;
+            curTrackTitle_ = tracks_[idx].title.empty() ? tracks_[idx].displayLabel : tracks_[idx].title;
+            curTrackArtist_ = tracks_[idx].artist.empty() ? "Vice Classics" : tracks_[idx].artist;
         }
     }
 
@@ -486,6 +506,8 @@ private:
                 playing_.store(false);
                 hasOpenedTrack_ = false;
                 curTrackLabel_ = "Pasta mods\\musics vazia (.mp3)";
+                curTrackTitle_ = "Pasta mods\\musics vazia";
+                curTrackArtist_ = "Adicione arquivos .mp3";
                 return;
             }
             if (delta >= 0) {

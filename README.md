@@ -1,45 +1,41 @@
-# ViceRadio — Rádio Customizada de Veículo para GTA VI
+# ViceRadio — VICE CLASSICS & VICE TOPS no Carrossel Nativo do GTA VI
 
-Plugin `.asi` (**ViceHook**) para **GTA VI (PC)** que adiciona **2 rádios extras de veículo** (**Vice Classics** para seus `.mp3` locais e **Vice Tops** integrado diretamente ao **Spotify**), com **carrossel transparente no estilo do GTA VI ao apertar `F6` dentro do carro** e áudio 3D espacial ao sair do veículo — **sem modificar nenhum arquivo original do jogo**.
+Plugin `.asi` (**ViceHook**) para **GTA VI (PC / Xbox build 1.0.2.1)** que injeta **2 rádios extras diretamente dentro do carrossel nativo do jogo** — **sem substituir nenhuma rádio original** e **sem modificar nenhum `.rpf` ou `.ttpf` no disco**:
 
-## Recursos Principais
+1. **VICE CLASSICS** — Lê **apenas arquivos `.mp3`** colocados em `mods\musics\`, com nome da rádio, ícone customizado, título da música e artista exibidos diretamente na UI nativa do GTA VI.
+2. **VICE TOPS** — Rádio **integrada diretamente ao Spotify** (sem precisar do Spotify Desktop), com modo **`premium`** (padrão) ou **`free`** configurável no `ViceRadio.ini`, ícone customizado, título e artista ao vivo no carrossel nativo.
 
-- **Zero alterações nos arquivos do jogo:** 100% plugin `.asi` + imagens em `mods\radio_icons\`, sem editar `.rpf`.
-- **Somente dentro de veículos:** o carrossel com **`F6`** abre exclusivamente quando você está em um veículo (e fecha automaticamente ao sair).
-- **Carrossel transparente estilo GTA VI:** exibe apenas as **2 rádios extras** (**VICE CLASSICS** e **VICE TOPS**), com fundo transparente, indicador `[L1] --- [R1]` e opção `[X] DESLIGAR`.
-- **Vice Classics (`mods\musics\`):** lê **apenas arquivos `.mp3`** dentro de `mods\musics\`.
-- **Vice Tops (Spotify direto):** integração direta sem precisar do Spotify Desktop aberto, configurável em `ViceRadio.ini` (`spotify_mode=premium` padrão ou `spotify_mode=free`).
-- **Áudio 3D ao sair do carro:** continua tocando abafado e direcionado a partir da posição do veículo conforme você se afasta (até `outside_range_meters`, padrão `30m`), e volta ao áudio limpo e na mesma estação quando você entra novamente no carro.
+## Como funciona (100% em memória, zero `.rpf`)
 
-## Controles (dentro do veículo)
+- **Injeção dupla no carrossel nativo (`src/native_wheel.h`):** clona uma estação ociosa em memória alocada, limpa as listas de faixas nativas para silenciar o áudio interno da Rockstar nesses slots e adiciona **VICE CLASSICS** e **VICE TOPS** direto na roda de rádio (`Q` / `L1` / `R1` / `D-Pad`).
+- **Nome, título da música e artista (`src/native_text_song.h`):** intercepta o dicionário de texto e os handlers de música/artista para mostrar **VICE CLASSICS** / **VICE TOPS** junto com o título e artista da faixa atual debaixo da roda nativa.
+- **Ícones customizados (`src/native_logo.h`):** converte `mods\radio_icons\vice_classics.png` (256×256) e `mods\radio_icons\vice_tops.png` (128×128) em BC7 S4K e entrega diretamente pelas requisições DirectStorage em memória (zero alteração em `ttdb_ui.ttpf`).
+- **Áudio 3D espacial ao sair do carro (`src/spatial_audio.h`):** ao sair do veículo, a música continua tocando baixinho e abafada vindo da posição do carro conforme você se afasta (até `outside_range_meters`, padrão `30m`), e volta nítida automaticamente ao entrar no carro novamente.
 
-- **`F6`** — Abre/fecha o carrossel transparente das 2 rádios (funciona somente dentro do veículo)
-- **Com o carrossel aberto:**
-  - `Setas Esq / Dir` / `Q` / `E` / `Tab` / `L1` / `R1`: alterna entre **VICE CLASSICS** e **VICE TOPS**
-  - `X` / `Delete` / `X` (controle): desliga a rádio customizada e fecha o carrossel
-  - `Enter` / `Espaço` / `Esc` / `A` / `B`: fecha o carrossel mantendo a rádio tocando
-  - `Setas Cima / Baixo` / `+` / `-`: ajusta o volume (`0–100%`)
-  - `N` / `]`: próxima faixa • `B` / `[`: faixa anterior
-  - `P` / `Y` (controle): pausar / retomar
-  - `S`: ativa/desativa ordem aleatória (`shuffle`)
-  - `R`: reescaneia `mods\musics\` e recarrega playlist do Spotify
+## Controles (enquanto sintonizado em VICE CLASSICS ou VICE TOPS)
 
-> Sem conflito com `F1` (`Reflex2`), `F3` / `F4` / `T` / `Y` chat (`ViMPPlus`) ou `F8` (`Coop4P`).
+- **Escolher a rádio:** use normalmente a **roda de rádio nativa do GTA VI** (`Q` / `Tab` / `L1` / `R1`)
+- **`Pause`** — Play / Pausar faixa atual
+- **`End`** ou **`]`** — Próxima música
+- **`Home`** ou **`[`** — Música anterior
+- **`=` (`+`)** / **`-`** — Volume (`0–100%`)
+- **`\`** — Ativar/desativar ordem aleatória (`shuffle`)
+- **`Insert`** — Recarregar pasta `mods\musics\` e playlist do Spotify
+
+> Sem conflito com `F1` (`Reflex2`), `F3` / `F4` / `T` / `Y` (`ViMPPlus`), `F6` (`ViceMap`), `F8` (`Coop4P`) ou `F11` (`Worldsmith`).
 
 ## Configuração (`mods\ViceRadio.ini`)
 
 ```ini
 [vice_radio]
-station=0
 volume=80
 shuffle=1
 outside_range_meters=30
 play_outside_car=1
 show_banner=1
-auto_yield_native_radio=0
 
 [spotify]
-; premium = padrao nativo (faixas completas via Web Playback SDK)
+; premium = padrao nativo (faixas completas via Web Playback SDK, sem Spotify Desktop)
 ; free    = playlist direta sem login (sem Spotify Desktop)
 spotify_mode=premium
 spotify_playlist=https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M

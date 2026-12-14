@@ -20,6 +20,9 @@
 #include "../src/spatial_audio.h"
 #include "../src/mp3_station.h"
 #include "../src/spotify_direct.h"
+#include "../src/safe_mem.h"
+#include "../src/native_wheel.h"
+#include "../src/native_logo.h"
 
 namespace {
 
@@ -211,11 +214,127 @@ int main() {
     CHECK(!wround.empty());
     std::printf("[PASS] UTF-8 safe truncation for smartphone UI verified\n");
 
-    // 7. RAGE joaat hash helper for UIEVENTS CELLPHONE / VICE_MUSIC_OPEN
+    // 7. RAGE joaat hash helper
     CHECK(vice_radio::joaat("CELLPHONE") == vice_radio::joaat("cellphone"));
-    CHECK(vice_radio::joaat("VICE_MUSIC_OPEN") == vice_radio::joaat("vice_music_open"));
-    CHECK(vice_radio::joaat("VICE_MUSIC_OPEN") != vice_radio::joaat("VICE_MUSIC_FOCUS"));
+    CHECK(vice_radio::joaat("VICE_CLASSICS_STATION_NAME") == vice_radio::getViceClassicsLabelHash());
+    CHECK(vice_radio::joaat("VICE_TOPS_STATION_NAME") == vice_radio::getViceTopsLabelHash());
+    CHECK(vice_radio::getViceClassicsLabelHash() != vice_radio::getViceTopsLabelHash());
     std::printf("[PASS] RAGE joaat hash helper verified\n");
+
+    // 8. Safe memory read/write helper
+    {
+        uint64_t val = 0x1122334455667788ULL;
+        uint64_t outVal = 0;
+        CHECK(vice_radio::safeRead(reinterpret_cast<uintptr_t>(&val), &outVal, sizeof(outVal)));
+        CHECK(outVal == val);
+        const uint64_t nextVal = 0xCAFEBABEDEADBEEFULL;
+        CHECK(vice_radio::safeWrite(reinterpret_cast<uintptr_t>(&val), &nextVal, sizeof(nextVal)));
+        CHECK(val == nextVal);
+        CHECK(!vice_radio::safeRead(0, &outVal, sizeof(outVal)));
+        CHECK(!vice_radio::safeRead(0x1000, &outVal, sizeof(outVal)));
+        CHECK(!vice_radio::safeWrite(0, &nextVal, sizeof(nextVal)));
+    }
+    std::printf("[PASS] VirtualQuery safe memory read/write verified\n");
+
+    // 9. BC7 Mode 6 + Gfx10 S4K Tiling + WIC PNG encoding
+    {
+        for (int sizePx : {256, 128}) {
+            const int blocks = sizePx / 4;
+            const size_t expectedBytes = static_cast<size_t>(blocks) * blocks * 16u;
+            std::vector<uint8_t> seen(expectedBytes / 16u, 0);
+            for (int by = 0; by < blocks; ++by) {
+                for (int bx = 0; bx < blocks; ++bx) {
+                    const size_t off = vice_radio::tiledOffsetS4K(bx, by, blocks);
+                    CHECK(off < expectedBytes && (off % 16u) == 0);
+                    const size_t idx = off / 16u;
+                    CHECK(seen[idx] == 0);
+                    seen[idx] = 1;
+                }
+            }
+            for (uint8_t s : seen) CHECK(s == 1);
+
+            std::vector<uint8_t> rgba(static_cast<size_t>(sizePx) * sizePx * 4u);
+            for (size_t i = 0; i < rgba.size(); i += 4) {
+                rgba[i + 0] = static_cast<uint8_t>((i * 3) & 0xFF);
+                rgba[i + 1] = static_cast<uint8_t>((i * 7) & 0xFF);
+                rgba[i + 2] = static_cast<uint8_t>((i * 11) & 0xFF);
+                rgba[i + 3] = 255;
+            }
+            auto bc7 = vice_radio::encodeRgbaToBc7S4K(rgba.data(), sizePx);
+            CHECK(bc7.size() == expectedBytes);
+            for (size_t b = 0; b < bc7.size(); b += 16) {
+                CHECK((bc7[b] & 0x7F) == 0x40);  // Mode 6 bit pattern (bits 0..5 zero, bit 6 one)
+            }
+        }
+
+        if (GetFileAttributesW(L"dist\\radio_icons\\vice_classics.png") != INVALID_FILE_ATTRIBUTES) {
+            std::string err0, err1;
+            auto b0 = vice_radio::encodeImageFileToBc7S4K(L"dist\\radio_icons\\vice_classics.png", 256, err0);
+            auto b1 = vice_radio::encodeImageFileToBc7S4K(L"dist\\radio_icons\\vice_tops.png", 128, err1);
+            CHECK(err0.empty() && b0.size() == 65536u);
+            CHECK(err1.empty() && b1.size() == 16384u);
+            std::printf("[PASS] Real PNG logos encoded to S4K BC7 (65536B + 16384B)\n");
+        } else {
+            std::printf("[PASS] Synthetic 256x256 & 128x128 S4K BC7 encoder verified\n");
+        }
+    }
+
+    // 10. Dual station clone & self-pointer rebase test
+    {
+        using namespace vice_radio::wheel_const;
+        uint8_t tpl[ST_SIZE]{};
+        const uintptr_t tplAddr = 0x000001A000100000ULL;
+        auto putTpl64 = [&](uint32_t off, uint64_t val) { std::memcpy(tpl + off, &val, 8); };
+        putTpl64(0x00, tplAddr);
+        putTpl64(0x18, tplAddr + 0x20);
+        putTpl64(0x190, tplAddr + 0x198);
+        putTpl64(0x268, tplAddr + 0x270);
+        putTpl64(ST_GENRE, 0x000001A000999000ULL);
+        putTpl64(0x3C0, 0x000001A000888000ULL);
+        putTpl64(0x3D8, 0x000001A000777000ULL);
+
+        uint8_t asset[0x80]{};
+        std::memset(asset + 0x38, 0x55, 0x48);
+        const uint32_t tplHash = vice_radio::kDonorClassics;
+        std::memcpy(asset + 8, &tplHash, 4);
+
+        const uint32_t hashes[2] = {vice_radio::kViceClassicsHash, vice_radio::kViceTopsHash};
+        for (int i = 0; i < 2; ++i) {
+            alignas(16) uint8_t cloneBuf[0x1000]{};
+            const uintptr_t cloneAddr = reinterpret_cast<uintptr_t>(cloneBuf);
+            uint32_t alen = 0;
+            const int rebased = vice_radio::buildStationCloneInBuffer(
+                tpl, tplAddr, asset, sizeof(asset), cloneBuf, cloneAddr, hashes[i], &alen);
+            CHECK(rebased == 4);
+            CHECK(alen == sizeof(asset));
+
+            uint64_t v0 = 0, v18 = 0, v190 = 0, v268 = 0, vGenre = 0, vL0 = 0, vL1 = 0, vAssetPtr = 0;
+            std::memcpy(&v0, cloneBuf + 0x00, 8);
+            std::memcpy(&v18, cloneBuf + 0x18, 8);
+            std::memcpy(&v190, cloneBuf + 0x190, 8);
+            std::memcpy(&v268, cloneBuf + 0x268, 8);
+            std::memcpy(&vGenre, cloneBuf + ST_GENRE, 8);
+            std::memcpy(&vL0, cloneBuf + 0x3C0, 8);
+            std::memcpy(&vL1, cloneBuf + 0x3D8, 8);
+            std::memcpy(&vAssetPtr, cloneBuf + ST_ASSET, 8);
+
+            CHECK(v0 == cloneAddr);
+            CHECK(v18 == cloneAddr + 0x20);
+            CHECK(v190 == cloneAddr + 0x198);
+            CHECK(v268 == cloneAddr + 0x270);
+            CHECK(vGenre == 0);
+            CHECK(vL0 == 0 && vL1 == 0);
+            CHECK(vAssetPtr == cloneAddr + AS_OFF);
+
+            uint32_t clonedHash = 0;
+            std::memcpy(&clonedHash, cloneBuf + AS_OFF + 8, 4);
+            CHECK(clonedHash == hashes[i]);
+            for (uint32_t k = 0x38; k < alen; ++k) {
+                CHECK(cloneBuf[AS_OFF + k] == 0);
+            }
+        }
+    }
+    std::printf("[PASS] Dual station clone & self-pointer rebase verified\n");
 
     std::printf("ALL VICERADIO TESTS PASSED!\n");
     return 0;

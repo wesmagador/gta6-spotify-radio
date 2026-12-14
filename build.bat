@@ -17,7 +17,7 @@ echo [1/3] Gerando sdk\libViceHook.a...
 if errorlevel 1 exit /b 1
 
 echo [2/3] Compilando dist\ViceRadio.asi...
-"%ZIG%" c++ -target x86_64-windows-gnu -std=c++17 -O2 -shared -DWIN32_LEAN_AND_MEAN -DNOMINMAX -Wall -Wextra -Wno-unknown-pragmas src\vice_radio.cpp sdk\libViceHook.a -o build\ViceRadio.asi -lmfplat -lmfreadwrite -lole32 -lwinmm -lwinhttp -lws2_32 -lshell32 -luser32
+"%ZIG%" c++ -target x86_64-windows-gnu -std=c++17 -O2 -shared -DWIN32_LEAN_AND_MEAN -DNOMINMAX -Wall -Wextra -Wno-unknown-pragmas src\vice_radio.cpp sdk\libViceHook.a -o build\ViceRadio.asi -lmfplat -lmfreadwrite -lwindowscodecs -lole32 -lwinmm -lwinhttp -lws2_32 -lshell32 -luser32
 if errorlevel 1 exit /b 1
 copy /Y "build\ViceRadio.asi" "dist\ViceRadio.asi" >nul
 if errorlevel 1 (
@@ -42,7 +42,7 @@ if exist "%LOCALAPPDATA%\larp\mods" (
 )
 
 echo [3/3] Compilando build\test_radio.exe...
-"%ZIG%" c++ -target x86_64-windows-gnu -std=c++17 -O2 -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DVICERADIO_NO_MF -Wall -Wextra -Wno-unknown-pragmas tests\test_radio.cpp -o build\test_radio.exe -lole32 -lshell32 -luser32
+"%ZIG%" c++ -target x86_64-windows-gnu -std=c++17 -O2 -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DVICERADIO_NO_MF -Wall -Wextra -Wno-unknown-pragmas tests\test_radio.cpp -o build\test_radio.exe -lwindowscodecs -lole32 -lshell32 -luser32
 if errorlevel 1 exit /b 1
 
 if "%BUILD_WARN%"=="1" (
