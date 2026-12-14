@@ -8,6 +8,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 phone_rpf_mod/src_xml/
+phone_rpf_mod/_lang_tmp/
 *.rpf
 !phone_rpf_mod/mod_files/**/
 !phone_rpf_mod/mod_files/**/*.xml

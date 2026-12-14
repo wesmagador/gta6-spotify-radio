@@ -16,14 +16,14 @@
 #include <audiopolicy.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <mutex>
 #include <string>
-#include <vector>
 
 #include "../sdk/inc/main.h"
 #include "../sdk/inc/types.h"
@@ -34,6 +34,8 @@
 #include "spotify_direct.h"
 
 namespace {
+
+constexpr int kMaxUiTracks = 20;
 
 enum AppTab : int {
     TAB_MP3 = 0,
@@ -60,44 +62,56 @@ struct RadioConfig {
     std::string spotifyRefreshToken;
 };
 
+struct DbState {
+    bool ready = false;
+    Hash root = 0;
+    Hash screenMode = 0;
+    Hash focusIdx = 0;
+    Hash tab = 0;
+    Hash playState = 0;
+    Hash shuffle = 0;
+    Hash volStep = 0;
+    Hash volFloat = 0;
+    Hash isEmpty = 0;
+    Hash mp3Count = 0;
+    Hash mp3PlayingIdx = 0;
+    Hash spCount = 0;
+    Hash spPlayingIdx = 0;
+
+    int lastScreenMode = -1;
+    int lastFocusIdx = -1;
+    int lastTab = -1;
+    int lastPlayState = -1;
+    int lastShuffle = -1;
+    int lastVolStep = -1;
+    float lastVolFloat = -1.0f;
+    int lastIsEmpty = -1;
+    int lastMp3Count = -1;
+    int lastMp3PlayingIdx = -99;
+    int lastSpCount = -1;
+    int lastSpPlayingIdx = -99;
+};
+
 HMODULE g_module = nullptr;
 std::string g_baseDir;
 std::string g_iniPath;
 std::wstring g_musicsDir;
 RadioConfig g_cfg{};
+DbState g_db{};
 
 vice_radio::Mp3Station g_mp3;
 vice_radio::SpotifyDirectStation g_spotify;
 
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_phoneAppOpen{false};
-std::atomic<bool> g_nativePhoneOpen{false};
 std::atomic<int> g_tab{TAB_MP3};
 std::atomic<int> g_source{SOURCE_NONE};
 std::atomic<int> g_volume{80};
 std::atomic<bool> g_shuffle{false};
-std::atomic<bool> g_showNowPlaying{true};
-std::atomic<bool> g_viceMusicFocused{false};
-std::atomic<bool> g_reqOpenPhoneApp{false};
 
-// Script-thread UI state & pending input actions
-std::atomic<int> g_cursor{0};
-std::atomic<int> g_scroll{0};
-std::atomic<int> g_reqMoveCursor{0};
-std::atomic<bool> g_reqPlaySelected{false};
-std::atomic<bool> g_reqTogglePause{false};
-std::atomic<bool> g_reqStop{false};
-std::atomic<bool> g_reqNext{false};
-std::atomic<bool> g_reqPrev{false};
-std::atomic<bool> g_reqRescan{false};
-std::atomic<bool> g_reqShuffleToggle{false};
-
-ULONGLONG g_toastUntilMs = 0;
-
-// Square PNG icons loaded via ViceHook
-int g_texMp3 = -1;
-int g_texSpotify = -1;
-bool g_texturesLoaded = false;
+inline Hash addDataFloatByHash(int parent, Hash name, float val) {
+    return vh::invoke<Hash>(0xC3856A76111FE6C8ull, parent, name, val);
+}
 
 std::string getIniString(const char* section, const char* key, const char* defVal, const char* path) {
     char buf[512]{};
@@ -171,7 +185,6 @@ void loadConfig() {
     g_tab.store(g_cfg.activeTab);
     g_volume.store(g_cfg.volume);
     g_shuffle.store(g_cfg.shuffle);
-    g_showNowPlaying.store(g_cfg.showNowPlaying);
 }
 
 void saveConfig() {
@@ -184,426 +197,351 @@ void saveConfig() {
     WritePrivateProfileStringA("vice_radio", "volume", buf, g_iniPath.c_str());
 
     WritePrivateProfileStringA("vice_radio", "shuffle", g_shuffle.load() ? "1" : "0", g_iniPath.c_str());
-    WritePrivateProfileStringA("vice_radio", "show_now_playing", g_showNowPlaying.load() ? "1" : "0", g_iniPath.c_str());
-}
-
-void loadAppTextures() {
-    if (g_texturesLoaded) return;
-    g_texturesLoaded = true;
-    const char* mp3Rel = "radio_icons\\vice_classics.png";
-    const char* spRel = "radio_icons\\vice_tops.png";
-
-    g_texMp3 = createTexture((g_baseDir + mp3Rel).c_str());
-    if (g_texMp3 < 0) g_texMp3 = createTexture(mp3Rel);
-
-    g_texSpotify = createTexture((g_baseDir + spRel).c_str());
-    if (g_texSpotify < 0) g_texSpotify = createTexture(spRel);
-}
-
-void triggerNowPlayingToast(DWORD ms = 3200) {
-    if (g_showNowPlaying.load() && !g_phoneAppOpen.load()) {
-        g_toastUntilMs = GetTickCount64() + ms;
-    }
-}
-
-void switchTab(int newTab) {
-    newTab = ((newTab % TAB_COUNT) + TAB_COUNT) % TAB_COUNT;
-    if (newTab != g_tab.load()) {
-        g_tab.store(newTab);
-        g_cursor.store(0);
-        g_scroll.store(0);
-        saveConfig();
-        if (newTab == TAB_SPOTIFY) {
-            g_spotify.ensurePlaylistPrefetched();
-        }
-    }
-}
-
-bool isCurrentSourcePlaying() {
-    int src = g_source.load();
-    if (src == SOURCE_MP3) return g_mp3.isPlaying();
-    if (src == SOURCE_SPOTIFY) return g_spotify.isPlaying();
-    return false;
-}
-
-bool isCurrentSourcePaused() {
-    int src = g_source.load();
-    if (src == SOURCE_MP3) return g_mp3.isPaused();
-    if (src == SOURCE_SPOTIFY) return g_spotify.isPaused();
-    return false;
 }
 
 std::string activeTrackDisplay() {
     int src = g_source.load();
     if (src == SOURCE_MP3) return g_mp3.currentTrackLabel();
     if (src == SOURCE_SPOTIFY) return g_spotify.currentTrackLabel();
-    if (g_tab.load() == TAB_SPOTIFY) {
-        return "Escolha uma musica do Spotify para tocar";
-    }
-    return (g_mp3.trackCount() > 0)
-               ? "Escolha uma musica MP3 e aperte [Enter]"
-               : "Coloque arquivos .mp3 em mods\\musics\\";
+    return {};
 }
 
-void openPhoneApp() {
-    g_phoneAppOpen.store(true);
-    g_toastUntilMs = 0;
-    if (g_tab.load() == TAB_SPOTIFY) {
-        g_spotify.ensurePlaylistPrefetched();
+void notifyNowPlaying() {
+    if (!g_cfg.showNowPlaying) return;
+    std::string track = vice_radio::truncateUtf8Ellipsis(activeTrackDisplay(), 44);
+    if (!track.empty()) {
+        std::string msg = "Vice Music: " + track;
+        showNotification(msg.c_str());
     }
 }
 
-void onKeyboard(DWORD key,
-                WORD /*repeats*/,
-                BYTE /*scanCode*/,
-                BOOL /*isExtended*/,
-                BOOL /*isWithAlt*/,
-                BOOL wasDownBefore,
-                BOOL isUpNow) {
-    if (isUpNow || wasDownBefore) return;
-
-    // Opened strictly from the in-game phone icon (no external F6/F7 hotkeys)
-    if (!g_phoneAppOpen.load()) {
-        if (g_nativePhoneOpen.load() && g_viceMusicFocused.load()) {
-            if (key == VK_RETURN || key == VK_SPACE || key == VK_GAMEPAD_A) {
-                g_reqOpenPhoneApp.store(true);
-            } else if (key == VK_UP || key == VK_GAMEPAD_DPAD_UP ||
-                       key == VK_ESCAPE || key == VK_BACK || key == VK_GAMEPAD_B) {
-                g_viceMusicFocused.store(false);
-            }
-        }
+void initDatabinding() {
+    if (g_db.ready) return;
+    if (!nativeExists(0x8717141B28246B54ull) || !nativeExists(0x0BCAF521D9806AD8ull) ||
+        !nativeExists(0xC8994726CCA3C094ull) || !nativeExists(0x14EA256C20AFB413ull)) {
+        logLine("Vice Music: DATABINDING natives indisponiveis nesta build.");
         return;
     }
 
-    switch (key) {
-        case VK_ESCAPE:
-        case VK_BACK:
-        case VK_GAMEPAD_B:
-            g_phoneAppOpen.store(false);
-            break;
+    g_db.root = DATABINDING::_DATABINDING_ADD_DATA_CONTAINER_FROM_PATH_BY_HASH(
+        reinterpret_cast<Any>(""), static_cast<Hash>(vice_radio::joaat("ViceMusic")));
+    if (g_db.root == 0) {
+        logLine("Vice Music: falha ao criar container DATABINDING ViceMusic.");
+        return;
+    }
 
-        case VK_UP:
-        case VK_GAMEPAD_DPAD_UP:
-            g_reqMoveCursor.store(g_reqMoveCursor.load() - 1);
-            break;
+    int rootInt = static_cast<int>(g_db.root);
+    g_db.screenMode = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_screenMode")), 0);
+    g_db.focusIdx = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_focusIdx")), 0);
+    g_db.tab = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_tab")), g_tab.load());
+    g_db.playState = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_playState")), 0);
+    g_db.shuffle = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_shuffle")), g_shuffle.load() ? 1 : 0);
 
-        case VK_DOWN:
-        case VK_GAMEPAD_DPAD_DOWN:
-            g_reqMoveCursor.store(g_reqMoveCursor.load() + 1);
-            break;
+    int volStepInit = std::clamp((g_volume.load() + 5) / 10, 0, 10);
+    float volFloatInit = static_cast<float>(g_volume.load()) / 100.0f;
+    g_db.volStep = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_volStep")), volStepInit);
+    g_db.volFloat = addDataFloatByHash(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_volFloat")), volFloatInit);
 
-        case VK_PRIOR:  // PageUp inside list
-            g_reqMoveCursor.store(g_reqMoveCursor.load() - 5);
-            break;
+    int mp3CountInit = std::min(kMaxUiTracks, static_cast<int>(g_mp3.trackCount()));
+    int spCountInit = std::min(kMaxUiTracks, static_cast<int>(g_spotify.getTrackLabels().size()));
+    int isEmptyInit = ((g_tab.load() == TAB_MP3 ? mp3CountInit : spCountInit) == 0) ? 1 : 0;
 
-        case VK_NEXT:  // PageDown inside list
-            g_reqMoveCursor.store(g_reqMoveCursor.load() + 5);
-            break;
+    g_db.isEmpty = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_isEmpty")), isEmptyInit);
+    g_db.mp3Count = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_mp3Count")), mp3CountInit);
+    g_db.mp3PlayingIdx = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_mp3PlayingIdx")), -1);
+    g_db.spCount = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_spCount")), spCountInit);
+    g_db.spPlayingIdx = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
+        rootInt, static_cast<Hash>(vice_radio::joaat("_spPlayingIdx")), -1);
 
-        case VK_LEFT:
-        case VK_GAMEPAD_LEFT_SHOULDER:
-        case VK_GAMEPAD_DPAD_LEFT:
-            switchTab(g_tab.load() - 1);
-            break;
+    g_db.lastScreenMode = 0;
+    g_db.lastFocusIdx = 0;
+    g_db.lastTab = g_tab.load();
+    g_db.lastPlayState = 0;
+    g_db.lastShuffle = g_shuffle.load() ? 1 : 0;
+    g_db.lastVolStep = volStepInit;
+    g_db.lastVolFloat = volFloatInit;
+    g_db.lastIsEmpty = isEmptyInit;
+    g_db.lastMp3Count = mp3CountInit;
+    g_db.lastMp3PlayingIdx = -1;
+    g_db.lastSpCount = spCountInit;
+    g_db.lastSpPlayingIdx = -1;
+    g_db.ready = true;
 
-        case VK_RIGHT:
-        case VK_TAB:
-        case VK_GAMEPAD_RIGHT_SHOULDER:
-        case VK_GAMEPAD_DPAD_RIGHT:
-            switchTab(g_tab.load() + 1);
-            break;
+    char logBuf[192]{};
+    std::snprintf(logBuf, sizeof(logBuf),
+                  "Vice Music: DATABINDING iniciado (root=0x%08X, screen=0x%08X, tab=0x%08X)",
+                  g_db.root, g_db.screenMode, g_db.tab);
+    logLine(logBuf);
+}
 
-        case VK_RETURN:
-        case VK_SPACE:
-        case VK_GAMEPAD_A:
-            g_reqPlaySelected.store(true);
-            break;
+void shutdownDatabinding() {
+    if (!g_db.ready || g_db.root == 0) return;
+    if (nativeExists(0xFABE0D25F5166C72ull)) {
+        DATABINDING::_DATABINDING_REMOVE_DATA_ENTRY(g_db.root);
+    }
+    g_db.ready = false;
+    g_db.root = 0;
+}
 
-        case 'P':
-        case VK_GAMEPAD_Y:
-            g_reqTogglePause.store(true);
-            break;
+void writeDbIntIfChanged(Hash handle, int value, int& cache) {
+    if (handle != 0 && value != cache) {
+        DATABINDING::_DATABINDING_WRITE_DATA_INT(static_cast<int>(handle), value);
+        cache = value;
+    }
+}
 
-        case 'X':
-        case VK_DELETE:
-        case VK_GAMEPAD_X:
-            g_reqStop.store(true);
-            break;
+void syncDatabinding() {
+    if (!g_db.ready) return;
 
-        case 'N':
-        case VK_OEM_6:  // ']'
-            g_reqNext.store(true);
-            break;
+    int screenMode = g_phoneAppOpen.load() ? 1 : 0;
+    int tab = g_tab.load();
+    int src = g_source.load();
 
-        case 'B':
-        case VK_OEM_4:  // '['
-            g_reqPrev.store(true);
-            break;
+    int playState = 0;
+    if (src == SOURCE_MP3) {
+        if (g_mp3.isPlaying()) playState = 1;
+        else if (g_mp3.isPaused()) playState = 3;
+    } else if (src == SOURCE_SPOTIFY) {
+        if (g_spotify.isPlaying()) playState = 2;
+        else if (g_spotify.isPaused()) playState = 3;
+    }
 
-        case VK_OEM_PLUS:
-        case VK_ADD:
-            g_volume.store(std::clamp(g_volume.load() + 5, 0, 100));
-            saveConfig();
-            break;
+    int shuffle = g_shuffle.load() ? 1 : 0;
+    int vol = g_volume.load();
+    int volStep = std::clamp((vol + 5) / 10, 0, 10);
+    float volFloat = static_cast<float>(vol) / 100.0f;
 
-        case VK_OEM_MINUS:
-        case VK_SUBTRACT:
-            g_volume.store(std::clamp(g_volume.load() - 5, 0, 100));
-            saveConfig();
-            break;
+    int mp3Count = std::min(kMaxUiTracks, static_cast<int>(g_mp3.trackCount()));
+    int spCount = std::min(kMaxUiTracks, static_cast<int>(g_spotify.getTrackLabels().size()));
+    int isEmpty = ((tab == TAB_MP3 ? mp3Count : spCount) == 0) ? 1 : 0;
+    int mp3PlayingIdx = (src == SOURCE_MP3 && g_mp3.isPlaying()) ? g_mp3.currentTrackIndex() : -1;
+    int spPlayingIdx = (src == SOURCE_SPOTIFY && g_spotify.isPlaying()) ? g_spotify.currentTrackIndex() : -1;
 
-        case 'S':
-            g_reqShuffleToggle.store(true);
-            break;
+    writeDbIntIfChanged(g_db.screenMode, screenMode, g_db.lastScreenMode);
+    writeDbIntIfChanged(g_db.tab, tab, g_db.lastTab);
+    writeDbIntIfChanged(g_db.playState, playState, g_db.lastPlayState);
+    writeDbIntIfChanged(g_db.shuffle, shuffle, g_db.lastShuffle);
+    writeDbIntIfChanged(g_db.volStep, volStep, g_db.lastVolStep);
+    if (g_db.volFloat != 0 && std::fabs(volFloat - g_db.lastVolFloat) > 0.005f) {
+        DATABINDING::_DATABINDING_WRITE_DATA_FLOAT(static_cast<int>(g_db.volFloat), volFloat);
+        g_db.lastVolFloat = volFloat;
+    }
+    writeDbIntIfChanged(g_db.isEmpty, isEmpty, g_db.lastIsEmpty);
+    writeDbIntIfChanged(g_db.mp3Count, mp3Count, g_db.lastMp3Count);
+    writeDbIntIfChanged(g_db.mp3PlayingIdx, mp3PlayingIdx, g_db.lastMp3PlayingIdx);
+    writeDbIntIfChanged(g_db.spCount, spCount, g_db.lastSpCount);
+    writeDbIntIfChanged(g_db.spPlayingIdx, spPlayingIdx, g_db.lastSpPlayingIdx);
+}
 
-        case 'R':
-            g_reqRescan.store(true);
-            break;
+void playMp3At(int idx) {
+    int count = static_cast<int>(g_mp3.trackCount());
+    if (count <= 0) {
+        g_mp3.rescan();
+        count = static_cast<int>(g_mp3.trackCount());
+        if (count <= 0) return;
+    }
+    idx = std::clamp(idx, 0, count - 1);
+    g_spotify.pause();
+    g_mp3.playTrackByIndex(static_cast<size_t>(idx));
+    g_source.store(SOURCE_MP3);
+    notifyNowPlaying();
+}
 
-        default:
-            break;
+void playSpotifyAt(int idx) {
+    g_mp3.pause();
+    if (g_spotify.usingPremiumSdk()) {
+        g_spotify.play();
+    } else {
+        int count = static_cast<int>(g_spotify.getTrackLabels().size());
+        if (count <= 0) {
+            g_spotify.ensurePlaylistPrefetched();
+            count = static_cast<int>(g_spotify.getTrackLabels().size());
+        }
+        if (count > 0) {
+            idx = std::clamp(idx, 0, count - 1);
+            g_spotify.playTrackByIndex(static_cast<size_t>(idx));
+        }
+    }
+    g_source.store(SOURCE_SPOTIFY);
+    notifyNowPlaying();
+}
+
+void handlePhoneAction(uint32_t paramHash, bool& loggedFocus) {
+    static const uint32_t kFocusHash = vice_radio::joaat("VICE_MUSIC_FOCUS");
+    static const uint32_t kOpenHash = vice_radio::joaat("VICE_MUSIC_OPEN");
+    static const uint32_t kCloseHash = vice_radio::joaat("VM_ACT_CLOSE");
+    static const uint32_t kToggleTabHash = vice_radio::joaat("VM_ACT_TOGGLE_TAB");
+    static const uint32_t kPlayPauseHash = vice_radio::joaat("VM_ACT_PLAY_PAUSE");
+    static const uint32_t kNextHash = vice_radio::joaat("VM_ACT_NEXT");
+    static const uint32_t kPrevHash = vice_radio::joaat("VM_ACT_PREV");
+    static const uint32_t kVolUpHash = vice_radio::joaat("VM_ACT_VOL_UP");
+    static const uint32_t kVolDownHash = vice_radio::joaat("VM_ACT_VOL_DOWN");
+    static const uint32_t kShuffleHash = vice_radio::joaat("VM_ACT_SHUFFLE");
+    static const uint32_t kStopHash = vice_radio::joaat("VM_ACT_STOP");
+    static const uint32_t kRescanHash = vice_radio::joaat("VM_ACT_RESCAN");
+
+    static std::array<uint32_t, kMaxUiTracks> s_mp3ActHashes{};
+    static std::array<uint32_t, kMaxUiTracks> s_spActHashes{};
+    static bool s_hashesInit = false;
+    if (!s_hashesInit) {
+        s_hashesInit = true;
+        char buf[32]{};
+        for (int i = 0; i < kMaxUiTracks; ++i) {
+            std::snprintf(buf, sizeof(buf), "VM_ACT_MP3_%d", i);
+            s_mp3ActHashes[i] = vice_radio::joaat(buf);
+            std::snprintf(buf, sizeof(buf), "VM_ACT_SP_%d", i);
+            s_spActHashes[i] = vice_radio::joaat(buf);
+        }
+    }
+
+    if (paramHash == kFocusHash) {
+        if (!loggedFocus) {
+            loggedFocus = true;
+            logLine("Vice Music: icone focado no celular");
+        }
+        return;
+    }
+    if (paramHash == kOpenHash) {
+        g_phoneAppOpen.store(true);
+        loggedFocus = false;
+        g_spotify.ensurePlaylistPrefetched();
+        if (g_db.ready && g_db.focusIdx != 0) {
+            DATABINDING::_DATABINDING_WRITE_DATA_INT(static_cast<int>(g_db.focusIdx), 0);
+            g_db.lastFocusIdx = 0;
+        }
+        logLine("Vice Music: aberto dentro do celular!");
+        return;
+    }
+    if (paramHash == kCloseHash) {
+        g_phoneAppOpen.store(false);
+        logLine("Vice Music: voltou para a tela inicial");
+        return;
+    }
+    if (paramHash == kToggleTabHash) {
+        int nextTab = (g_tab.load() == TAB_MP3) ? TAB_SPOTIFY : TAB_MP3;
+        g_tab.store(nextTab);
+        saveConfig();
+        if (nextTab == TAB_SPOTIFY) {
+            g_spotify.ensurePlaylistPrefetched();
+        }
+        return;
+    }
+    if (paramHash == kPlayPauseHash) {
+        int src = g_source.load();
+        if (src == SOURCE_MP3) {
+            g_mp3.togglePlayPause();
+        } else if (src == SOURCE_SPOTIFY) {
+            g_spotify.togglePlayPause();
+        } else if (g_tab.load() == TAB_MP3) {
+            playMp3At(0);
+        } else {
+            playSpotifyAt(0);
+        }
+        return;
+    }
+    if (paramHash == kNextHash) {
+        int src = g_source.load();
+        if (src == SOURCE_MP3) {
+            g_mp3.next();
+            notifyNowPlaying();
+        } else if (src == SOURCE_SPOTIFY) {
+            g_spotify.next();
+            notifyNowPlaying();
+        }
+        return;
+    }
+    if (paramHash == kPrevHash) {
+        int src = g_source.load();
+        if (src == SOURCE_MP3) {
+            g_mp3.prev();
+            notifyNowPlaying();
+        } else if (src == SOURCE_SPOTIFY) {
+            g_spotify.prev();
+            notifyNowPlaying();
+        }
+        return;
+    }
+    if (paramHash == kVolUpHash) {
+        g_volume.store(std::clamp(g_volume.load() + 10, 0, 100));
+        saveConfig();
+        return;
+    }
+    if (paramHash == kVolDownHash) {
+        g_volume.store(std::clamp(g_volume.load() - 10, 0, 100));
+        saveConfig();
+        return;
+    }
+    if (paramHash == kShuffleHash) {
+        bool ns = !g_shuffle.load();
+        g_shuffle.store(ns);
+        g_mp3.setShuffle(ns);
+        g_spotify.setShuffle(ns);
+        saveConfig();
+        return;
+    }
+    if (paramHash == kStopHash) {
+        g_mp3.stop();
+        g_spotify.stop();
+        g_source.store(SOURCE_NONE);
+        return;
+    }
+    if (paramHash == kRescanHash) {
+        g_mp3.rescan();
+        g_spotify.rescan();
+        showNotification("Vice Music: lista atualizada!");
+        return;
+    }
+
+    for (int i = 0; i < kMaxUiTracks; ++i) {
+        if (paramHash == s_mp3ActHashes[i]) {
+            playMp3At(i);
+            return;
+        }
+        if (paramHash == s_spActHashes[i]) {
+            playSpotifyAt(i);
+            return;
+        }
     }
 }
 
 void pollNativePhoneUiEvents(bool nativePhone) {
     static bool s_loggedFocus = false;
-    if (!nativePhone || g_phoneAppOpen.load()) {
-        g_viceMusicFocused.store(false);
-        if (!nativePhone) {
-            s_loggedFocus = false;
+    if (!nativePhone) {
+        if (g_phoneAppOpen.exchange(false)) {
+            syncDatabinding();
         }
+        s_loggedFocus = false;
         return;
     }
 
     static const Hash kModChannel = static_cast<Hash>(vice_radio::joaat("ARCADE_GAME"));
-    static const Hash kCellChannel = static_cast<Hash>(vice_radio::joaat("CELLPHONE"));
-    static const uint32_t kFocusHash = vice_radio::joaat("VICE_MUSIC_FOCUS");
-    static const uint32_t kOpenHash = vice_radio::joaat("VICE_MUSIC_OPEN");
-
-    for (int iter = 0; iter < 8 && UIEVENTS::EVENTS_UI_IS_PENDING(kModChannel); ++iter) {
+    for (int iter = 0; iter < 16 && UIEVENTS::EVENTS_UI_IS_PENDING(kModChannel); ++iter) {
         uint64_t evt[4]{};
         if (!UIEVENTS::EVENTS_UI_PEEK_MESSAGE(kModChannel, reinterpret_cast<Any>(evt))) {
             break;
         }
         const uint32_t* words = reinterpret_cast<const uint32_t*>(evt);
-        bool hasOpen = false;
-        bool hasFocus = false;
-        for (int i = 0; i < 8; ++i) {
-            if (words[i] == kOpenHash) hasOpen = true;
-            else if (words[i] == kFocusHash) hasFocus = true;
-        }
+        std::array<uint32_t, 8> copied{};
+        for (int i = 0; i < 8; ++i) copied[i] = words[i];
         UIEVENTS::EVENTS_UI_POP_MESSAGE(kModChannel);
 
-        if (hasOpen) {
-            g_viceMusicFocused.store(false);
-            s_loggedFocus = false;
-            logLine("Vice Music: aberto pelo icone do celular!");
-            openPhoneApp();
-            return;
-        }
-        if (hasFocus) {
-            g_viceMusicFocused.store(true);
-            if (!s_loggedFocus) {
-                s_loggedFocus = true;
-                logLine("Vice Music: icone focado no celular");
+        for (int i = 0; i < 8; ++i) {
+            if (copied[i] != 0) {
+                handlePhoneAction(copied[i], s_loggedFocus);
             }
         }
     }
-
-    // Passive peek on CELLPHONE (never pop stock events) to clear focus if user moves back to a stock app
-    if (g_viceMusicFocused.load() && UIEVENTS::EVENTS_UI_IS_PENDING(kCellChannel)) {
-        uint64_t evt[4]{};
-        if (UIEVENTS::EVENTS_UI_PEEK_MESSAGE(kCellChannel, reinterpret_cast<Any>(evt))) {
-            const uint32_t* words = reinterpret_cast<const uint32_t*>(evt);
-            for (int i = 2; i < 8; ++i) {
-                if (words[i] > 0xFFFFu && words[i] != kFocusHash && words[i] != kOpenHash) {
-                    g_viceMusicFocused.store(false);
-                    s_loggedFocus = false;
-                    break;
-                }
-            }
-        }
-    }
-}
-
-void drawNowPlayingToast(float aspect) {
-    if (g_phoneAppOpen.load()) return;
-    if (GetTickCount64() >= g_toastUntilMs) return;
-    if (!isCurrentSourcePlaying()) return;
-
-    const float tx = 0.760f;
-    const float ty = 0.875f;
-    const float tw = 0.215f;
-    const float th = 0.064f;
-    int src = g_source.load();
-    uint32_t accent = (src == SOURCE_SPOTIFY) ? 0x1DB954FF : 0xF24799FF;
-
-    drawRect(tx, ty, tw, th, 0x0D0F18EA);
-    drawRect(tx, ty, 0.003f, th, accent);
-
-    int tex = (src == SOURCE_SPOTIFY) ? g_texSpotify : g_texMp3;
-    float iconW = 0.028f;
-    float iconH = iconW * aspect;
-    if (tex >= 0) {
-        drawImage(tex, tx + 0.008f, ty + (th - iconH) * 0.5f, iconW, iconH, 1.0f);
-    }
-
-    drawText(src == SOURCE_SPOTIFY ? "VICE MUSIC • SPOTIFY" : "VICE MUSIC • MP3",
-             tx + 0.042f, ty + 0.011f, 0.0135f, accent, 0);
-    std::string song = vice_radio::truncateUtf8Ellipsis(activeTrackDisplay(), 26);
-    drawText(song.c_str(), tx + 0.042f, ty + 0.033f, 0.0145f, 0xFFFFFFFF, 0);
-}
-
-void drawSmartphoneApp(float aspect, const std::vector<std::string>& tracks, int playingIdx) {
-    const float px = 0.748f;
-    const float py = 0.275f;
-    const float pw = 0.224f;
-    const float ph = 0.665f;
-
-    int tab = g_tab.load();
-    uint32_t accent = (tab == TAB_SPOTIFY) ? 0x1DB954FF : 0xF24799FF;
-    uint32_t accentSoft = (tab == TAB_SPOTIFY) ? 0x1DB95440 : 0xF2479940;
-
-    // Smartphone metallic outer chassis + OLED screen
-    drawRect(px - 0.004f, py - 0.006f, pw + 0.008f, ph + 0.012f, 0x2B3040F2);
-    drawRect(px, py, pw, ph, 0x0C0E16F7);
-    // Top speaker notch
-    drawRect(px + pw * 0.37f, py + 0.006f, pw * 0.26f, 0.005f, 0x222634FF);
-
-    // Phone status bar: GTA VI in-game clock + 5G + battery
-    int hh = CLOCK::GET_CLOCK_HOURS();
-    int mm = CLOCK::GET_CLOCK_MINUTES();
-    char clockStr[24]{};
-    std::snprintf(clockStr, sizeof(clockStr), "%02d:%02d", hh, mm);
-    drawText(clockStr, px + 0.012f, py + 0.016f, 0.014f, 0xE6EBF5FF, 0);
-    drawText("5G", px + pw - 0.038f, py + 0.016f, 0.013f, 0x9DE6B8FF, 2);
-    drawRect(px + pw - 0.030f, py + 0.018f, 0.018f, 0.010f, 0xFFFFFFFF);
-    drawRect(px + pw - 0.028f, py + 0.020f, 0.014f, 0.006f, 0x38D978FF);
-
-    // App Header
-    drawText("VICE MUSIC", px + 0.012f, py + 0.039f, 0.021f, 0xFFFFFFFF, 0);
-    bool playing = isCurrentSourcePlaying();
-    bool paused = isCurrentSourcePaused();
-    const char* stTxt = playing ? "TOCANDO" : (paused ? "PAUSADO" : "PARADO");
-    uint32_t stCol = playing ? 0x39E58CFF : (paused ? 0xFFCC4DFF : 0x8F98AAFF);
-    drawText(stTxt, px + pw - 0.012f, py + 0.043f, 0.0135f, stCol, 2);
-
-    // Two Tabs: MP3 (Local) | SPOTIFY
-    float tabY = py + 0.072f;
-    float tabH = 0.032f;
-    float halfW = (pw - 0.024f) * 0.5f;
-    drawRect(px + 0.010f, tabY, halfW, tabH, (tab == TAB_MP3) ? 0xF24799EE : 0x1A1E2BFF);
-    drawText("MP3 (Local)", px + 0.010f + halfW * 0.5f, tabY + 0.007f, 0.014f,
-             (tab == TAB_MP3) ? 0xFFFFFFFF : 0x99A2B4FF, 1);
-
-    drawRect(px + 0.014f + halfW, tabY, halfW, tabH, (tab == TAB_SPOTIFY) ? 0x1DB954EE : 0x1A1E2BFF);
-    drawText("SPOTIFY", px + 0.014f + halfW * 1.5f, tabY + 0.007f, 0.014f,
-             (tab == TAB_SPOTIFY) ? 0x0A140EFF : 0x99A2B4FF, 1);
-
-    // Now Playing Card inside phone
-    float cardY = tabY + tabH + 0.010f;
-    float cardH = 0.088f;
-    drawRect(px + 0.010f, cardY, pw - 0.020f, cardH, 0x161926EE);
-    drawRect(px + 0.010f, cardY, 0.003f, cardH, accent);
-
-    int src = g_source.load();
-    int tex = (src == SOURCE_SPOTIFY || (src == SOURCE_NONE && tab == TAB_SPOTIFY)) ? g_texSpotify : g_texMp3;
-    float artW = 0.038f;
-    float artH = artW * aspect;
-    if (tex >= 0) {
-        drawImage(tex, px + 0.018f, cardY + (cardH - artH) * 0.5f, artW, artH, 1.0f);
-    } else {
-        drawRect(px + 0.018f, cardY + (cardH - artH) * 0.5f, artW, artH, accent);
-    }
-
-    std::string nowLabel = vice_radio::truncateUtf8Ellipsis(activeTrackDisplay(), 24);
-    drawText(nowLabel.c_str(), px + 0.062f, cardY + 0.012f, 0.0145f, 0xFFFFFFFF, 0);
-
-    // Volume + Shuffle row inside Now Playing card
-    int vol = g_volume.load();
-    char volTxt[48]{};
-    std::snprintf(volTxt, sizeof(volTxt), "Vol %d%%   |   Aleat: %s", vol, g_shuffle.load() ? "ON" : "OFF");
-    drawText(volTxt, px + 0.062f, cardY + 0.038f, 0.0125f, 0xB8C2D6EE, 0);
-
-    float barX = px + 0.062f;
-    float barY = cardY + 0.062f;
-    float barW = pw - 0.078f;
-    drawRect(barX, barY, barW, 0.006f, 0x2A3042FF);
-    drawRect(barX, barY, barW * (static_cast<float>(vol) / 100.0f), 0.006f, accent);
-
-    // Track Picker List Header
-    float listHeaderY = cardY + cardH + 0.010f;
-    char countBuf[64]{};
-    if (tab == TAB_MP3) {
-        std::snprintf(countBuf, sizeof(countBuf), "MUSICAS MP3 (%zu)", tracks.size());
-    } else {
-        std::snprintf(countBuf, sizeof(countBuf), "%s (%zu)",
-                      g_spotify.usingPremiumSdk() ? "SPOTIFY PREMIUM" : "PLAYLIST SPOTIFY",
-                      tracks.size());
-    }
-    drawText(countBuf, px + 0.012f, listHeaderY, 0.013f, 0x99A3B8FF, 0);
-
-    // Scrollable Song Picker Rows (up to 8 visible rows)
-    const float listTop = listHeaderY + 0.022f;
-    const float rowH = 0.042f;
-    const float rowGap = 0.004f;
-    constexpr int kVisibleRows = 8;
-
-    int cur = g_cursor.load();
-    int scr = g_scroll.load();
-    int total = static_cast<int>(tracks.size());
-
-    if (total == 0) {
-        float boxH = rowH * 3.0f;
-        drawRect(px + 0.010f, listTop, pw - 0.020f, boxH, 0x141724EE);
-        const char* line1 = (tab == TAB_MP3) ? "Nenhum .mp3 em mods\\musics\\" : "Carregando playlist Spotify...";
-        const char* line2 = (tab == TAB_MP3) ? "Copie musicas .mp3 para la e aperte [R]" : "Verifique conexao ou aperte [R]";
-        drawText(line1, px + pw * 0.5f, listTop + 0.036f, 0.014f, 0xFFFFFFFF, 1);
-        drawText(line2, px + pw * 0.5f, listTop + 0.064f, 0.012f, 0x99A3B8FF, 1);
-    } else {
-        int showCount = std::min(kVisibleRows, total - scr);
-        for (int r = 0; r < showCount; ++r) {
-            int idx = scr + r;
-            float ry = listTop + static_cast<float>(r) * (rowH + rowGap);
-            bool isCursor = (idx == cur);
-            bool isTrackPlaying = (idx == playingIdx) &&
-                                  ((tab == TAB_MP3 && src == SOURCE_MP3) ||
-                                   (tab == TAB_SPOTIFY && src == SOURCE_SPOTIFY));
-
-            uint32_t rowBg = isCursor ? accentSoft : (isTrackPlaying ? 0x1A2636EE : 0x131622EE);
-            drawRect(px + 0.010f, ry, pw - 0.028f, rowH, rowBg);
-            if (isCursor) {
-                drawRect(px + 0.010f, ry, 0.003f, rowH, accent);
-            }
-
-            char rowBuf[96]{};
-            std::string trimmed = vice_radio::truncateUtf8Ellipsis(tracks[idx], 25);
-            std::snprintf(rowBuf, sizeof(rowBuf), "%s%02d. %s",
-                          isTrackPlaying ? "> " : "", idx + 1, trimmed.c_str());
-            uint32_t txtCol = isCursor ? 0xFFFFFFFF : (isTrackPlaying ? 0x7CFFADFF : 0xD2D8E6EE);
-            drawText(rowBuf, px + 0.018f, ry + 0.011f, 0.0135f, txtCol, 0);
-        }
-
-        // Scrollbar on right edge of song list
-        if (total > kVisibleRows) {
-            float sbX = px + pw - 0.014f;
-            float sbH = static_cast<float>(kVisibleRows) * (rowH + rowGap) - rowGap;
-            drawRect(sbX, listTop, 0.004f, sbH, 0x242938FF);
-            float fracH = std::max(0.12f, static_cast<float>(kVisibleRows) / static_cast<float>(total));
-            float thumbH = sbH * fracH;
-            float maxScr = static_cast<float>(total - kVisibleRows);
-            float thumbY = listTop + (static_cast<float>(scr) / maxScr) * (sbH - thumbH);
-            drawRect(sbX, thumbY, 0.004f, thumbH, accent);
-        }
-    }
-
-    // Compact Controls Footer inside phone bottom
-    float footY = py + ph - 0.052f;
-    drawRect(px + 0.008f, footY - 0.004f, pw - 0.016f, 0.0015f, 0xFFFFFF22);
-    drawText("[Enter] Tocar  [P] Pause  [X] Parar  [R] Atualiz.",
-             px + pw * 0.5f, footY + 0.002f, 0.0118f, 0xC6D0E2EE, 1);
-    drawText("[<-/->] Aba  [+/-] Vol  [S] Aleat  [Esc/B] Voltar",
-             px + pw * 0.5f, footY + 0.022f, 0.0118f, 0x99A4B8DD, 1);
 }
 
 void scriptMain() {
@@ -626,13 +564,14 @@ void scriptMain() {
         });
     g_spotify.setShuffle(g_shuffle.load());
     g_spotify.start();
+    g_spotify.ensurePlaylistPrefetched();
 
-    keyboardHandlerRegister(onKeyboard);
+    initDatabinding();
 
     {
         char msg[192]{};
         std::snprintf(msg, sizeof(msg),
-                      "Vice Music pronto no celular! Abra o telefone e escolha o icone rosa (fones). | MP3: %zu",
+                      "Vice Music pronto no celular! Abra o telefone e toque no icone rosa (fones). | MP3: %zu",
                       g_mp3.trackCount());
         showNotification(msg);
     }
@@ -640,126 +579,12 @@ void scriptMain() {
     uint64_t lastMp3Seq = 0;
 
     while (g_running.load()) {
-        if (g_phoneAppOpen.load()) {
-            blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
-        }
-
         Ped playerPed = PLAYER::PLAYER_PED_ID();
         bool nativePhone = (playerPed.valid() && PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(playerPed, FALSE) != 0);
-        g_nativePhoneOpen.store(nativePhone);
 
-        // Personal headphone playback: clear stereo everywhere with the character
         float vol01 = static_cast<float>(g_volume.load()) / 100.0f;
         g_mp3.setVolume01(vol01);
         g_spotify.setVolume01(vol01);
-
-        int tab = g_tab.load();
-        std::vector<std::string> tracks = (tab == TAB_MP3) ? g_mp3.getTrackLabels() : g_spotify.getTrackLabels();
-        int totalTracks = static_cast<int>(tracks.size());
-
-        // Clamp cursor & handle scrolling
-        int move = g_reqMoveCursor.exchange(0);
-        int cur = g_cursor.load();
-        if (totalTracks > 0) {
-            if (move != 0) {
-                cur = ((cur + move) % totalTracks + totalTracks) % totalTracks;
-            } else {
-                cur = std::clamp(cur, 0, totalTracks - 1);
-            }
-        } else {
-            cur = 0;
-        }
-        g_cursor.store(cur);
-
-        constexpr int kVisibleRows = 8;
-        int scr = g_scroll.load();
-        if (totalTracks <= kVisibleRows) {
-            scr = 0;
-        } else {
-            if (cur < scr) scr = cur;
-            if (cur >= scr + kVisibleRows) scr = cur - kVisibleRows + 1;
-            scr = std::clamp(scr, 0, totalTracks - kVisibleRows);
-        }
-        g_scroll.store(scr);
-
-        // Handle explicit play-selected song from the phone list
-        if (g_reqPlaySelected.exchange(false)) {
-            if (tab == TAB_MP3) {
-                if (totalTracks > 0) {
-                    g_spotify.pause();
-                    g_mp3.playTrackByIndex(static_cast<size_t>(cur));
-                    g_source.store(SOURCE_MP3);
-                    triggerNowPlayingToast();
-                } else {
-                    g_mp3.rescan();
-                }
-            } else {
-                g_mp3.pause();
-                if (g_spotify.usingPremiumSdk()) {
-                    g_spotify.play();
-                } else if (totalTracks > 0) {
-                    g_spotify.playTrackByIndex(static_cast<size_t>(cur));
-                } else {
-                    g_spotify.ensurePlaylistPrefetched();
-                }
-                g_source.store(SOURCE_SPOTIFY);
-                triggerNowPlayingToast();
-            }
-        }
-
-        if (g_reqTogglePause.exchange(false)) {
-            int src = g_source.load();
-            if (src == SOURCE_MP3) {
-                g_mp3.togglePlayPause();
-            } else if (src == SOURCE_SPOTIFY) {
-                g_spotify.togglePlayPause();
-            } else {
-                // Quick-start current tab if nothing playing yet
-                g_reqPlaySelected.store(true);
-            }
-        }
-
-        if (g_reqStop.exchange(false)) {
-            g_mp3.stop();
-            g_spotify.stop();
-            g_source.store(SOURCE_NONE);
-        }
-
-        if (g_reqNext.exchange(false)) {
-            int src = g_source.load();
-            if (src == SOURCE_MP3) {
-                g_mp3.next();
-                triggerNowPlayingToast();
-            } else if (src == SOURCE_SPOTIFY) {
-                g_spotify.next();
-                triggerNowPlayingToast();
-            }
-        }
-
-        if (g_reqPrev.exchange(false)) {
-            int src = g_source.load();
-            if (src == SOURCE_MP3) {
-                g_mp3.prev();
-                triggerNowPlayingToast();
-            } else if (src == SOURCE_SPOTIFY) {
-                g_spotify.prev();
-                triggerNowPlayingToast();
-            }
-        }
-
-        if (g_reqShuffleToggle.exchange(false)) {
-            bool ns = !g_shuffle.load();
-            g_shuffle.store(ns);
-            g_mp3.setShuffle(ns);
-            g_spotify.setShuffle(ns);
-            saveConfig();
-        }
-
-        if (g_reqRescan.exchange(false)) {
-            g_mp3.rescan();
-            g_spotify.rescan();
-            showNotification("Vice Music: musicas atualizadas!");
-        }
 
         g_mp3.tick();
         g_spotify.tick();
@@ -768,37 +593,17 @@ void scriptMain() {
         if (seq != lastMp3Seq) {
             lastMp3Seq = seq;
             if (g_source.load() == SOURCE_MP3 && g_mp3.isPlaying()) {
-                triggerNowPlayingToast();
+                notifyNowPlaying();
             }
         }
 
-        loadAppTextures();
-        if (g_reqOpenPhoneApp.exchange(false)) {
-            openPhoneApp();
-        } else {
-            pollNativePhoneUiEvents(nativePhone);
-        }
-
-        int scrW = GetSystemMetrics(SM_CXSCREEN);
-        int scrH = GetSystemMetrics(SM_CYSCREEN);
-        float aspect = (scrH > 0 && scrW > 0) ? (static_cast<float>(scrW) / static_cast<float>(scrH)) : (16.0f / 9.0f);
-
-        if (g_phoneAppOpen.load()) {
-            int playingIdx = (tab == TAB_MP3) ? g_mp3.currentTrackIndex() : g_spotify.currentTrackIndex();
-            drawSmartphoneApp(aspect, tracks, playingIdx);
-        } else {
-            if (nativePhone && g_viceMusicFocused.load()) {
-                // Clean native-style pill at bottom of phone when Vice Music icon is highlighted
-                drawRect(0.822f, 0.855f, 0.088f, 0.028f, 0x1A1E26E0);
-                drawText("Vice Music", 0.866f, 0.860f, 0.0135f, 0xFFFFFFFF, 1);
-            }
-            drawNowPlayingToast(aspect);
-        }
+        pollNativePhoneUiEvents(nativePhone);
+        syncDatabinding();
 
         WAIT(0);
     }
 
-    keyboardHandlerUnregister(onKeyboard);
+    shutdownDatabinding();
     g_mp3.shutdown();
     g_spotify.shutdown();
 }
@@ -813,7 +618,6 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID /*reserved*/) {
         scriptRegister(hModule, scriptMain);
     } else if (reason == DLL_PROCESS_DETACH) {
         g_running.store(false);
-        keyboardHandlerUnregister(onKeyboard);
         g_mp3.shutdown();
         g_spotify.shutdown();
         scriptUnregister(hModule);
