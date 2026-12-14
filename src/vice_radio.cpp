@@ -73,13 +73,14 @@ vice_radio::NativeLogoHook g_logoHook;
 
 std::atomic<bool> g_running{false};
 std::atomic<int> g_station{STATION_OFF};
-std::atomic<int> g_vehicleCustomStation{STATION_OFF};
 std::atomic<int> g_volume{80};
 std::atomic<bool> g_shuffle{true};
 std::atomic<float> g_outsideRange{30.0f};
 std::atomic<bool> g_playOutsideCar{true};
 std::atomic<bool> g_showBanner{true};
 std::atomic<bool> g_inVehicle{false};
+
+vice_radio::VehicleRadioTracker g_vehTracker{};
 
 std::atomic<int> g_lastGameTimer{-1};
 std::atomic<ULONGLONG> g_lastGameTimerAdvanceMs{0};
@@ -362,6 +363,7 @@ void scriptMain() {
     keyboardHandlerRegister(onKeyboard);
     showNotification("Vice Radio no carrossel nativo pronto!");
 
+    bool prevInVeh = false;
     bool prevAudible = true;
     int prevAppliedStation = -1;
     bool prevTextReady = false;
@@ -427,6 +429,7 @@ void scriptMain() {
         }
 
         bool vehAlive = false;
+        int resolvedStation = STATION_OFF;
         if (inVeh) {
             Entity curVeh = PED::GET_VEHICLE_PED_IS_USING(playerPed, FALSE);
             if (curVeh.valid() && ENTITY::DOES_ENTITY_EXIST(curVeh)) {
@@ -438,12 +441,19 @@ void scriptMain() {
             }
 
             const int nativeCustom = g_wheel.activeStation();
-            g_station.store(nativeCustom);
-            g_vehicleCustomStation.store(nativeCustom);
+            const uint64_t curPtr = g_wheel.currentStationPtr();
+            resolvedStation = g_vehTracker.update(
+                true, vehAlive,
+                curVeh.valid() ? curVeh.a : 0ULL,
+                curVeh.valid() ? curVeh.b : 0ULL,
+                nativeCustom, curPtr,
+                g_playOutsideCar.load(),
+                now, g_textSongHook.wheelOpenMs());
+
             g_textSongHook.setPlayerVehicleHint(
                 curVeh.valid() ? curVeh.a : 0ULL,
                 curVeh.valid() ? curVeh.b : 0ULL,
-                nativeCustom);
+                resolvedStation);
         } else {
             g_textSongHook.setPlayerVehicleHint(0ULL, 0ULL, 0);
             if (g_hasRadioVehicle && g_radioVehicle.valid()) {
@@ -454,17 +464,21 @@ void scriptMain() {
                 } else {
                     g_hasRadioVehicle = false;
                     g_radioVehicle = Entity{};
-                    g_vehicleCustomStation.store(STATION_OFF);
                 }
             }
-            const int savedCustom = g_vehicleCustomStation.load();
-            if (vehAlive && g_playOutsideCar.load() &&
-                (savedCustom == STATION_CLASSICS || savedCustom == STATION_TOPS)) {
-                g_station.store(savedCustom);
-            } else {
-                g_station.store(STATION_OFF);
+            resolvedStation = g_vehTracker.update(
+                false, vehAlive,
+                0ULL, 0ULL, 0, 0ULL,
+                g_playOutsideCar.load(),
+                now, g_textSongHook.wheelOpenMs());
+
+            if (prevInVeh && (resolvedStation == STATION_CLASSICS || resolvedStation == STATION_TOPS)) {
+                vice_radio::logFmt(&vhLog, "ViceRadio: saiu do carro com %s ativo (audio 3D externo)",
+                                   resolvedStation == STATION_CLASSICS ? "VICE CLASSICS" : "VICE TOPS");
             }
         }
+        g_station.store(resolvedStation);
+        prevInVeh = inVeh;
 
         // Update native wheel song/artist strings at most every 250ms (or immediately on MP3 track change)
         const uint64_t mp3SeqNow = g_mp3.trackChangeSeq();

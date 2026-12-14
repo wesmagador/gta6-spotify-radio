@@ -156,10 +156,14 @@ public:
         return injected_;
     }
 
+    uint64_t currentStationPtr() const {
+        if (!objValidated_ || !built_) return 0;
+        return *reinterpret_cast<const volatile uint64_t*>(obj_ + wheel_const::O_CUR);
+    }
+
     // Fast path: 0 VirtualQuery calls per frame once objValidated_ is verified
     int activeStation() const {
-        if (!objValidated_ || !built_) return 0;
-        const uint64_t cur = *reinterpret_cast<const volatile uint64_t*>(obj_ + wheel_const::O_CUR);
+        const uint64_t cur = currentStationPtr();
         if (cur == 0) return 0;
         if (clone_[0] && cur == reinterpret_cast<uint64_t>(clone_[0])) return 1;
         if (clone_[1] && cur == reinterpret_cast<uint64_t>(clone_[1])) return 2;
@@ -474,6 +478,74 @@ private:
         }
         logFmt(log, "ViceRadio wheel: UI table movida para %p com +%d registros (%s)",
                uiTab_, pendingCount, ok ? "ok" : "FAIL");
+    }
+};
+
+// Tracks which custom radio station stays active in a vehicle across climb-out/re-entry animations,
+// while still turning off immediately when the user selects a native station or turns radio OFF.
+struct VehicleRadioTracker {
+    uint64_t vehA = 0;
+    uint64_t vehB = 0;
+    int savedStation = 0;
+    uint64_t lastCustomInVehMs = 0;
+    bool prevInVeh = false;
+    uint64_t enteredVehMs = 0;
+
+    int update(bool inVeh,
+               bool vehAlive,
+               uint64_t curVehA,
+               uint64_t curVehB,
+               int nativeCustom,
+               uint64_t curStationPtr,
+               bool playOutsideCar,
+               uint64_t nowMs,
+               uint64_t wheelOpenMs) {
+        if (inVeh) {
+            if (!prevInVeh) enteredVehMs = nowMs;
+            prevInVeh = true;
+
+            const bool curValid = (curVehA | curVehB) != 0;
+            const bool sameVeh = curValid && (curVehA == vehA && curVehB == vehB);
+
+            if (nativeCustom == 1 || nativeCustom == 2) {
+                if (curValid) {
+                    vehA = curVehA;
+                    vehB = curVehB;
+                }
+                savedStation = nativeCustom;
+                lastCustomInVehMs = nowMs;
+                return nativeCustom;
+            }
+            if (curStationPtr != 0) {
+                savedStation = 0;
+                return 0;
+            }
+
+            const bool wheelRecentlyOpen =
+                (wheelOpenMs != 0 && nowMs >= wheelOpenMs && (nowMs - wheelOpenMs) < 1800ULL);
+            if (!sameVeh || wheelRecentlyOpen) {
+                savedStation = 0;
+                return 0;
+            }
+            if (savedStation != 0 &&
+                ((nowMs - lastCustomInVehMs) < 2500ULL || (nowMs - enteredVehMs) < 2500ULL)) {
+                return savedStation;
+            }
+            savedStation = 0;
+            return 0;
+        }
+
+        prevInVeh = false;
+        if (!vehAlive) {
+            vehA = 0;
+            vehB = 0;
+            savedStation = 0;
+            return 0;
+        }
+        if (playOutsideCar && (savedStation == 1 || savedStation == 2)) {
+            return savedStation;
+        }
+        return 0;
     }
 };
 

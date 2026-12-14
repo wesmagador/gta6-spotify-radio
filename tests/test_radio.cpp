@@ -336,6 +336,36 @@ int main() {
     }
     std::printf("[PASS] Dual station clone & self-pointer rebase verified\n");
 
+    // 11. VehicleRadioTracker: outside-car persistence across climb-out & re-entry
+    {
+        vice_radio::VehicleRadioTracker tr;
+        const uint64_t vehA = 101ULL, vehB = 202ULL, otherVehB = 303ULL;
+        const uint64_t clonePtr = 0x1A000000ULL;
+        const uint64_t nativePtr = 0x1B000000ULL;
+
+        // 1) Driving on VICE CLASSICS
+        CHECK(tr.update(true, true, vehA, vehB, 1, clonePtr, true, 10000, 0) == 1);
+        // 2) Climb-out animation: still inVeh=true, O_CUR cleared to 0, wheel closed (< 2.5s) -> keeps 1
+        CHECK(tr.update(true, true, vehA, vehB, 0, 0, true, 10600, 0) == 1);
+        // 3) Outside car -> keeps 1 for 3D distance fade
+        CHECK(tr.update(false, true, 0, 0, 0, 0, true, 11000, 0) == 1);
+        CHECK(tr.update(false, true, 0, 0, 0, 0, true, 25000, 0) == 1);
+        // 4) Re-entering same car while engine/radio spins back up -> smoothly stays 1
+        CHECK(tr.update(true, true, vehA, vehB, 0, 0, true, 25500, 0) == 1);
+        CHECK(tr.update(true, true, vehA, vehB, 1, clonePtr, true, 26000, 0) == 1);
+        // 5) Explicitly turning radio OFF in wheel (wheelOpenMs recent) -> turns off & stays off outside
+        CHECK(tr.update(true, true, vehA, vehB, 0, 0, true, 27000, 26800) == 0);
+        CHECK(tr.update(false, true, 0, 0, 0, 0, true, 27600, 26800) == 0);
+        // 6) Switching to a native Rockstar station -> turns custom off & stays off outside
+        CHECK(tr.update(true, true, vehA, vehB, 1, clonePtr, true, 30000, 0) == 1);
+        CHECK(tr.update(true, true, vehA, vehB, 0, nativePtr, true, 31000, 0) == 0);
+        CHECK(tr.update(false, true, 0, 0, 0, 0, true, 32000, 0) == 0);
+        // 7) Entering a different vehicle with radio off -> clears previous station
+        CHECK(tr.update(true, true, vehA, vehB, 2, clonePtr, true, 40000, 0) == 2);
+        CHECK(tr.update(true, true, vehA, otherVehB, 0, 0, true, 41000, 0) == 0);
+    }
+    std::printf("[PASS] VehicleRadioTracker outside-car persistence verified\n");
+
     std::printf("ALL VICERADIO TESTS PASSED!\n");
     return 0;
 }
