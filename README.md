@@ -5,7 +5,7 @@ Plugin `.asi` (**ViceHook**) para **GTA VI (PC)** que adiciona o aplicativo **Vi
 ## Recursos Principais
 
 - **Zero alterações em `.rpf` do jogo:** todas as 24 rádios originais do GTA VI ficam 100% intactas.
-- **Atalho integrado ao celular nativo do jogo:** ao puxar o celular no GTA VI, aparece o card **`APP DE MÚSICA | [M] ou [F6]`** para abrir o player direto.
+- **Ícone circular integrado no layout do celular:** quando você abre o celular do GTA VI, o ícone circular **`Vice Music`** aparece na grade do aparelho (por padrão no espaço livre ao lado das Configurações, ajustável com **`Alt + Setas`** e **`Alt + +/-`** e salvo no `.ini`).
 - **Player estilo smartphone (`Vice Music`):**
   - Mostra relógio ao vivo do jogo, aba **MP3 (Local)** e aba **SPOTIFY**.
   - Lista rolável para você escolher a música exata que quer ouvir.
@@ -15,7 +15,8 @@ Plugin `.asi` (**ViceHook**) para **GTA VI (PC)** que adiciona o aplicativo **Vi
 
 ## Controles
 
-- **`F6`** — Abre / minimiza o app **Vice Music** no celular (ou pressione **`M` / `Y` no controle** enquanto o celular do GTA VI estiver aberto)
+- **`F6`**, **`M` / `Y` no controle** ou **clicar no ícone circular do Vice Music** com o celular aberto: abre / minimiza o app **Vice Music**
+- **`Alt + Setas`** e **`Alt + +` / `-`** (com o celular aberto): ajusta posição e tamanho do ícone circular na grade do seu telefone (salva automático em `ViceRadio.ini`)
 - **`F7`** — Play / Pause rápido a qualquer momento sem precisar abrir o celular
 - **Dentro do app (`Vice Music` aberto):**
   - `Setas Cima / Baixo` (ou D-Pad): navega na lista de músicas (`PageUp`/`PageDown` pula 5 linhas)

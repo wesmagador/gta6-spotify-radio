@@ -52,6 +52,9 @@ struct RadioConfig {
     int volume = 80;
     bool shuffle = false;
     bool showNowPlaying = true;
+    float phoneIconX = 0.875f;
+    float phoneIconY = 0.765f;
+    float phoneIconSize = 0.028f;
 
     vice_radio::SpotifyMode spotifyMode = vice_radio::SpotifyMode::Premium;
     std::string spotifyPlaylist = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
@@ -77,6 +80,9 @@ std::atomic<int> g_source{SOURCE_NONE};
 std::atomic<int> g_volume{80};
 std::atomic<bool> g_shuffle{false};
 std::atomic<bool> g_showNowPlaying{true};
+std::atomic<float> g_phoneIconX{0.875f};
+std::atomic<float> g_phoneIconY{0.765f};
+std::atomic<float> g_phoneIconSize{0.028f};
 
 // Script-thread UI state & pending input actions
 std::atomic<int> g_cursor{0};
@@ -91,10 +97,12 @@ std::atomic<bool> g_reqRescan{false};
 std::atomic<bool> g_reqShuffleToggle{false};
 
 ULONGLONG g_toastUntilMs = 0;
+ULONGLONG g_calibHudUntilMs = 0;
 
 // Square PNG icons loaded via ViceHook
 int g_texMp3 = -1;
 int g_texSpotify = -1;
+int g_texPhoneApp = -1;
 bool g_texturesLoaded = false;
 
 std::string getIniString(const char* section, const char* key, const char* defVal, const char* path) {
@@ -112,6 +120,11 @@ void writeIniDefaultsIfMissing() {
         }
         WritePrivateProfileStringA("vice_radio", "shuffle", "0", g_iniPath.c_str());
         WritePrivateProfileStringA("vice_radio", "show_now_playing", "1", g_iniPath.c_str());
+    }
+    if (getIniString("vice_radio", "phone_icon_x", "", g_iniPath.c_str()).empty()) {
+        WritePrivateProfileStringA("vice_radio", "phone_icon_x", "0.875", g_iniPath.c_str());
+        WritePrivateProfileStringA("vice_radio", "phone_icon_y", "0.765", g_iniPath.c_str());
+        WritePrivateProfileStringA("vice_radio", "phone_icon_size", "0.028", g_iniPath.c_str());
     }
     if (getIniString("spotify", "spotify_mode", "", g_iniPath.c_str()).empty()) {
         WritePrivateProfileStringA("spotify", "spotify_mode", "premium", g_iniPath.c_str());
@@ -158,6 +171,13 @@ void loadConfig() {
     g_cfg.shuffle = GetPrivateProfileIntA("vice_radio", "shuffle", 0, g_iniPath.c_str()) != 0;
     g_cfg.showNowPlaying = GetPrivateProfileIntA("vice_radio", "show_now_playing", 1, g_iniPath.c_str()) != 0;
 
+    std::string ixStr = getIniString("vice_radio", "phone_icon_x", "0.875", g_iniPath.c_str());
+    std::string iyStr = getIniString("vice_radio", "phone_icon_y", "0.765", g_iniPath.c_str());
+    std::string isStr = getIniString("vice_radio", "phone_icon_size", "0.028", g_iniPath.c_str());
+    g_cfg.phoneIconX = std::clamp(static_cast<float>(std::atof(ixStr.c_str())), 0.50f, 0.98f);
+    g_cfg.phoneIconY = std::clamp(static_cast<float>(std::atof(iyStr.c_str())), 0.15f, 0.95f);
+    g_cfg.phoneIconSize = std::clamp(static_cast<float>(std::atof(isStr.c_str())), 0.015f, 0.070f);
+
     std::string modeStr = getIniString("spotify", "spotify_mode", "premium", g_iniPath.c_str());
     g_cfg.spotifyMode = vice_radio::parseSpotifyMode(modeStr);
     g_cfg.spotifyPlaylist = getIniString("spotify", "spotify_playlist",
@@ -170,6 +190,9 @@ void loadConfig() {
     g_volume.store(g_cfg.volume);
     g_shuffle.store(g_cfg.shuffle);
     g_showNowPlaying.store(g_cfg.showNowPlaying);
+    g_phoneIconX.store(g_cfg.phoneIconX);
+    g_phoneIconY.store(g_cfg.phoneIconY);
+    g_phoneIconSize.store(g_cfg.phoneIconSize);
 }
 
 void saveConfig() {
@@ -183,6 +206,15 @@ void saveConfig() {
 
     WritePrivateProfileStringA("vice_radio", "shuffle", g_shuffle.load() ? "1" : "0", g_iniPath.c_str());
     WritePrivateProfileStringA("vice_radio", "show_now_playing", g_showNowPlaying.load() ? "1" : "0", g_iniPath.c_str());
+
+    std::snprintf(buf, sizeof(buf), "%.4f", g_phoneIconX.load());
+    WritePrivateProfileStringA("vice_radio", "phone_icon_x", buf, g_iniPath.c_str());
+
+    std::snprintf(buf, sizeof(buf), "%.4f", g_phoneIconY.load());
+    WritePrivateProfileStringA("vice_radio", "phone_icon_y", buf, g_iniPath.c_str());
+
+    std::snprintf(buf, sizeof(buf), "%.4f", g_phoneIconSize.load());
+    WritePrivateProfileStringA("vice_radio", "phone_icon_size", buf, g_iniPath.c_str());
 }
 
 void loadAppTextures() {
@@ -190,12 +222,17 @@ void loadAppTextures() {
     g_texturesLoaded = true;
     const char* mp3Rel = "radio_icons\\vice_classics.png";
     const char* spRel = "radio_icons\\vice_tops.png";
+    const char* appRel = "radio_icons\\vice_music_app.png";
 
     g_texMp3 = createTexture((g_baseDir + mp3Rel).c_str());
     if (g_texMp3 < 0) g_texMp3 = createTexture(mp3Rel);
 
     g_texSpotify = createTexture((g_baseDir + spRel).c_str());
     if (g_texSpotify < 0) g_texSpotify = createTexture(spRel);
+
+    g_texPhoneApp = createTexture((g_baseDir + appRel).c_str());
+    if (g_texPhoneApp < 0) g_texPhoneApp = createTexture(appRel);
+    if (g_texPhoneApp < 0) g_texPhoneApp = g_texMp3;
 }
 
 void triggerNowPlayingToast(DWORD ms = 3200) {
@@ -255,7 +292,7 @@ void onKeyboard(DWORD key,
                 WORD /*repeats*/,
                 BYTE /*scanCode*/,
                 BOOL /*isExtended*/,
-                BOOL /*isWithAlt*/,
+                BOOL isWithAlt,
                 BOOL wasDownBefore,
                 BOOL isUpNow) {
     if (isUpNow || wasDownBefore) return;
@@ -274,10 +311,46 @@ void onKeyboard(DWORD key,
         return;
     }
 
-    // Shortcut directly from GTA VI's native phone when it is open
+    // Direct phone launcher + live Alt+Arrows/Alt++/- grid position calibration when native phone is open
     if (!g_phoneAppOpen.load()) {
-        if (g_nativePhoneOpen.load() && (key == 'M' || key == VK_GAMEPAD_Y)) {
-            openPhoneApp();
+        if (g_nativePhoneOpen.load()) {
+            if (isWithAlt) {
+                bool adjusted = true;
+                float step = 0.002f;
+                switch (key) {
+                    case VK_LEFT:
+                        g_phoneIconX.store(std::clamp(g_phoneIconX.load() - step, 0.50f, 0.98f));
+                        break;
+                    case VK_RIGHT:
+                        g_phoneIconX.store(std::clamp(g_phoneIconX.load() + step, 0.50f, 0.98f));
+                        break;
+                    case VK_UP:
+                        g_phoneIconY.store(std::clamp(g_phoneIconY.load() - step, 0.15f, 0.95f));
+                        break;
+                    case VK_DOWN:
+                        g_phoneIconY.store(std::clamp(g_phoneIconY.load() + step, 0.15f, 0.95f));
+                        break;
+                    case VK_OEM_PLUS:
+                    case VK_ADD:
+                        g_phoneIconSize.store(std::clamp(g_phoneIconSize.load() + 0.001f, 0.015f, 0.070f));
+                        break;
+                    case VK_OEM_MINUS:
+                    case VK_SUBTRACT:
+                        g_phoneIconSize.store(std::clamp(g_phoneIconSize.load() - 0.001f, 0.015f, 0.070f));
+                        break;
+                    default:
+                        adjusted = false;
+                        break;
+                }
+                if (adjusted) {
+                    g_calibHudUntilMs = GetTickCount64() + 2600;
+                    saveConfig();
+                    return;
+                }
+            }
+            if (key == 'M' || key == VK_GAMEPAD_Y) {
+                openPhoneApp();
+            }
         }
         return;
     }
@@ -371,32 +444,68 @@ void onKeyboard(DWORD key,
     }
 }
 
-void drawPhoneShortcutBanner(float aspect) {
-    const float bx = 0.760f;
-    const float by = 0.222f;
-    const float bw = 0.215f;
-    const float bh = 0.062f;
-
-    int src = g_source.load();
-    bool playing = isCurrentSourcePlaying();
-    uint32_t accent = (src == SOURCE_SPOTIFY) ? 0x1DB954FF : 0xF24799FF;
-
-    drawRect(bx - 0.0015f, by - 0.0015f * aspect, bw + 0.003f, bh + 0.003f * aspect, accent);
-    drawRect(bx, by, bw, bh, 0x0F111AF0);
-
-    int tex = (src == SOURCE_SPOTIFY) ? g_texSpotify : g_texMp3;
-    float iconW = 0.028f;
+void drawPhoneGridIcon(float aspect) {
+    float iconW = g_phoneIconSize.load();
     float iconH = iconW * aspect;
-    if (tex >= 0) {
-        drawImage(tex, bx + 0.006f, by + (bh - iconH) * 0.5f, iconW, iconH, 1.0f);
+    float ix = g_phoneIconX.load();
+    float iy = g_phoneIconY.load();
+
+    // True circular icon blended directly inside the GTA VI phone icon grid
+    if (g_texPhoneApp >= 0) {
+        drawImage(g_texPhoneApp, ix, iy, iconW, iconH, 1.0f);
     } else {
-        drawRect(bx + 0.006f, by + (bh - iconH) * 0.5f, iconW, iconH, accent);
+        drawRect(ix, iy, iconW, iconH, 0xE63992FF);
+        drawText("M", ix + iconW * 0.5f, iy + iconH * 0.30f, iconH * 0.45f, 0xFFFFFFFF, 1);
     }
 
-    drawText("APP DE MUSICA  |  [M] ou [F6]", bx + 0.040f, by + 0.011f, 0.015f, 0xFFFFFFFF, 0);
-    std::string sub = playing ? ("Tocando: " + vice_radio::truncateUtf8Ellipsis(activeTrackDisplay(), 25))
-                              : "Abrir Vice Music (MP3 / Spotify)";
-    drawText(sub.c_str(), bx + 0.040f, by + 0.034f, 0.013f, playing ? 0x7CFFADFF : 0xB8C2D6FF, 0);
+    // Notification/status dot matching native phone badge position (top-left of circle)
+    if (isCurrentSourcePlaying()) {
+        float dotW = iconW * 0.22f;
+        float dotH = dotW * aspect;
+        drawRect(ix + iconW * 0.08f, iy + iconH * 0.06f, dotW, dotH, 0x1DB954FF);
+    }
+
+    // Compact dark pill label directly below icon (mirrors GTA VI's "WhatUp" focused pill)
+    const char* lbl = "Vice Music [M]";
+    float pillW = std::max(iconW * 2.15f, 0.056f);
+    float pillH = 0.019f;
+    float px = ix + iconW * 0.5f - pillW * 0.5f;
+    float py = iy + iconH + 0.004f;
+    drawRect(px, py, pillW, pillH, 0x181B26D4);
+    drawText(lbl, ix + iconW * 0.5f, py + 0.002f, 0.0115f, 0xF0F4FFFF, 1);
+
+    if (GetTickCount64() < g_calibHudUntilMs) {
+        char cal[64]{};
+        std::snprintf(cal, sizeof(cal), "Icone X=%.3f Y=%.3f Tam=%.3f", ix, iy, iconW);
+        drawRect(ix - 0.035f, iy - 0.025f, 0.130f, 0.020f, 0x0B0E16E8);
+        drawText(cal, ix + 0.030f, iy - 0.022f, 0.011f, 0x7CFFADFF, 1);
+    }
+}
+
+void pollPhoneIconMouseClick(float aspect) {
+    static bool s_prevDown = false;
+    bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    bool justClicked = down && !s_prevDown;
+    s_prevDown = down;
+    if (!justClicked) return;
+
+    HWND fg = GetForegroundWindow();
+    if (!fg) return;
+    RECT rc{};
+    if (!GetClientRect(fg, &rc) || rc.right <= 0 || rc.bottom <= 0) return;
+
+    POINT pt{};
+    if (!GetCursorPos(&pt) || !ScreenToClient(fg, &pt)) return;
+    float nx = static_cast<float>(pt.x) / static_cast<float>(rc.right);
+    float ny = static_cast<float>(pt.y) / static_cast<float>(rc.bottom);
+
+    float iw = g_phoneIconSize.load();
+    float ih = iw * aspect;
+    float ix = g_phoneIconX.load();
+    float iy = g_phoneIconY.load();
+    if (nx >= ix && nx <= (ix + iw) && ny >= iy && ny <= (iy + ih)) {
+        openPhoneApp();
+    }
 }
 
 void drawNowPlayingToast(float aspect) {
@@ -755,7 +864,8 @@ void scriptMain() {
             drawSmartphoneApp(aspect, tracks, playingIdx);
         } else {
             if (nativePhone) {
-                drawPhoneShortcutBanner(aspect);
+                pollPhoneIconMouseClick(aspect);
+                drawPhoneGridIcon(aspect);
             }
             drawNowPlayingToast(aspect);
         }
