@@ -280,13 +280,16 @@ def wrap_focusable_card(
 
     b_focus = ET.SubElement(behs, "Item", {"type": "uiScreenFocusableBehavior"})
     ET.SubElement(b_focus, "Name").text = "focusable"
+    ET.SubElement(b_focus, "Enabled", {"value": "bool:false"})
 
     b_fe = ET.SubElement(behs, "Item", {"type": "uiFocusedScriptEventBehavior"})
     ET.SubElement(b_fe, "Name").text = "focus"
+    ET.SubElement(b_fe, "Enabled", {"value": "bool:false"})
     ET.SubElement(b_fe, "EventChannel").text = "CELLPHONE"
 
     b_sel = ET.SubElement(behs, "Item", {"type": "uiScreenSelectableBehavior"})
     ET.SubElement(b_sel, "Name").text = "selectable"
+    ET.SubElement(b_sel, "Enabled", {"value": "bool:false"})
     ET.SubElement(b_sel, "Flags").text = "OP_TRIGGER_FLAGS_ON_SELECT"
     op = ET.SubElement(b_sel, "ScriptEventOp")
     ET.SubElement(op, "EventChannel").text = "ARCADE_GAME"
@@ -297,8 +300,26 @@ def wrap_focusable_card(
     b_disp = ET.SubElement(behs, "Item", {"type": "rage__fwuiDisplayObjectBehavior"})
     ET.SubElement(b_disp, "SymbolName").text = "flash.display.Sprite"
 
+    links = ET.SubElement(ET.SubElement(card, "BindingSet"), "LinkRequests")
+    add_link_request(
+        links,
+        "BehaviorSet.Behaviors.focusable.Enabled",
+        "ViceMusic._screenMode",
+        make_bool_cmp_int_converter(1),
+    )
+    add_link_request(
+        links,
+        "BehaviorSet.Behaviors.focus.Enabled",
+        "ViceMusic._screenMode",
+        make_bool_cmp_int_converter(1),
+    )
+    add_link_request(
+        links,
+        "BehaviorSet.Behaviors.selectable.Enabled",
+        "ViceMusic._screenMode",
+        make_bool_cmp_int_converter(1),
+    )
     if vis_binding is not None:
-        links = ET.SubElement(ET.SubElement(card, "BindingSet"), "LinkRequests")
         if vis_gt is not None:
             add_link_request(
                 links, "Visible", vis_binding, make_bool_cmp_int_converter(vis_gt, "GREATER")
@@ -385,11 +406,11 @@ def wrap_focusable_card(
 def build_homescreen_tile_container() -> ET.Element:
     container = make_el("Item", {"type": "rage__fwuiPanel"})
     lp = ET.SubElement(container, "LayoutParams")
-    # Row 4 Col 3 exato (ao lado de Configuracoes), em row=5 com topMargin=-144 para nao sobrepor WPAN_AppList
+    # Hitbox de navegacao estritamente abaixo do WPAN_AppList (row=5: y=676..736, acima de GRD_AppName)
     ET.SubElement(lp, "leftMargin", {"value": "float:416.0"})
-    ET.SubElement(lp, "topMargin", {"value": "float:-144.0"})
+    ET.SubElement(lp, "topMargin", {"value": "float:4.0"})
     ET.SubElement(lp, "width", {"value": "float:144.0"})
-    ET.SubElement(lp, "height", {"value": "float:144.0"})
+    ET.SubElement(lp, "height", {"value": "float:60.0"})
     ET.SubElement(lp, "widthContentMode").text = "CONTENT_MODE_RAW"
     ET.SubElement(lp, "heightContentMode").text = "CONTENT_MODE_RAW"
     ET.SubElement(lp, "horizontalAlignment").text = "HALIGN_LEFT"
@@ -444,6 +465,19 @@ def build_homescreen_tile_container() -> ET.Element:
     ET.SubElement(tile, "Name").text = "PAN_ViceMusicApp"
     tc = ET.SubElement(tile, "Children")
 
+    # Camada visual separada (posiciona o icone rosa em Row 4 Col 3: 416, 528 sem sobrepor a hitbox!)
+    vis = make_el("Item", {"type": "rage__fwuiPanel"})
+    vlp = ET.SubElement(vis, "LayoutParams")
+    ET.SubElement(vlp, "topMargin", {"value": "float:-148.0"})
+    ET.SubElement(vlp, "width", {"value": "float:144.0"})
+    ET.SubElement(vlp, "height", {"value": "float:144.0"})
+    ET.SubElement(vlp, "widthContentMode").text = "CONTENT_MODE_RAW"
+    ET.SubElement(vlp, "heightContentMode").text = "CONTENT_MODE_RAW"
+    ET.SubElement(vlp, "horizontalAlignment").text = "HALIGN_LEFT"
+    ET.SubElement(vlp, "verticalAlignment").text = "VALIGN_TOP"
+    ET.SubElement(vis, "Name").text = "PAN_ViceMusicVisual"
+    vc = ET.SubElement(vis, "Children")
+
     hl = make_el("Item", {"type": "UICircle"})
     hllp = ET.SubElement(hl, "LayoutParams")
     ET.SubElement(hllp, "widthContentMode").text = "CONTENT_MODE_AUTO"
@@ -452,11 +486,11 @@ def build_homescreen_tile_container() -> ET.Element:
     ET.SubElement(hllp, "verticalAlignment").text = "VALIGN_STRETCH"
     hlinks = ET.SubElement(ET.SubElement(hl, "BindingSet"), "LinkRequests")
     add_local_link_request(
-        hlinks, "Visible", "^.^.BehaviorSet.Behaviors.focusable.Focused"
+        hlinks, "Visible", "^.^.^.BehaviorSet.Behaviors.focusable.Focused"
     )
     ET.SubElement(hl, "Style").text = "APP_TILE_FOCUSED"
     ET.SubElement(hl, "Name").text = "CIRC_ViceMusic_Highlight"
-    tc.append(hl)
+    vc.append(hl)
 
     ip = make_el("Item", {"type": "rage__fwuiPanel"})
     iplp = ET.SubElement(ip, "LayoutParams")
@@ -503,7 +537,8 @@ def build_homescreen_tile_container() -> ET.Element:
     ET.SubElement(ico, "TiledTextureId").text = "NOTIFICATION_HEADPHONES"
     ipc.append(ico)
 
-    tc.append(ip)
+    vc.append(ip)
+    tc.append(vis)
     cc.append(tile)
     return container
 
@@ -755,12 +790,32 @@ def build_vice_music_screen(mp3_titles: list[str], sp_titles: list[str]) -> ET.E
     svbehs = ET.SubElement(svbs, "Behaviors")
     svnav = ET.SubElement(svbehs, "Item", {"type": "uiScreenNavigationBehavior"})
     ET.SubElement(svnav, "Name").text = "navigable"
+    ET.SubElement(svnav, "Enabled", {"value": "bool:false"})
     nd = ET.SubElement(svnav, "NavData")
     ET.SubElement(nd, "Flags").text = "NAV_FLAGS_WRAPPING_Y"
     svsf = ET.SubElement(svbehs, "Item", {"type": "uiSetFocusOnNavigableBehavior"})
     ET.SubElement(svsf, "Name").text = "setFocusMusic"
+    ET.SubElement(svsf, "Enabled", {"value": "bool:false"})
 
     svlinks = ET.SubElement(ET.SubElement(sv, "BindingSet"), "LinkRequests")
+    add_link_request(
+        svlinks, "Visible", "ViceMusic._screenMode", make_bool_cmp_int_converter(1)
+    )
+    add_link_request(
+        svlinks, "Enabled", "ViceMusic._screenMode", make_bool_cmp_int_converter(1)
+    )
+    add_link_request(
+        svlinks,
+        "BehaviorSet.Behaviors.navigable.Enabled",
+        "ViceMusic._screenMode",
+        make_bool_cmp_int_converter(1),
+    )
+    add_link_request(
+        svlinks,
+        "BehaviorSet.Behaviors.setFocusMusic.Enabled",
+        "ViceMusic._screenMode",
+        make_bool_cmp_int_converter(1),
+    )
     add_link_request(
         svlinks,
         "BehaviorSet.Behaviors.setFocusMusic.FocusIndex",
@@ -774,6 +829,8 @@ def build_vice_music_screen(mp3_titles: list[str], sp_titles: list[str]) -> ET.E
     svdlp = ET.SubElement(sv, "DependencyLayoutParams", {"type": "rage__GridChildParams"})
     ET.SubElement(svdlp, "row", {"value": "int:1"})
     ET.SubElement(sv, "Name").text = "SV_ViceMusic"
+    ET.SubElement(sv, "Visible", {"value": "bool:false"})
+    ET.SubElement(sv, "Enabled", {"value": "bool:false"})
 
     svc = ET.SubElement(sv, "Children")
     body = make_el("Item", {"type": "rage__fwuiStackPanel"})
@@ -1111,7 +1168,12 @@ def build_homescreen_xml(mp3_titles: list[str], sp_titles: list[str]) -> None:
     bs = grid_home.find("BindingSet")
     links = bs.find("LinkRequests")
     add_link_request(links, "Visible", "ViceMusic._screenMode", make_bool_cmp_int_converter(0))
-    add_link_request(links, "Enabled", "ViceMusic._screenMode", make_bool_cmp_int_converter(0))
+    add_link_request(
+        links,
+        "BehaviorSet.Behaviors.navigable.Enabled",
+        "ViceMusic._screenMode",
+        make_bool_cmp_int_converter(0),
+    )
 
     rows_el = grid_home.find("./SpecializedLayoutParams/rows")
     row_items = rows_el.findall("Item")

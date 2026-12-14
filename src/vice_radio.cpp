@@ -430,6 +430,9 @@ void handlePhoneAction(uint32_t paramHash, bool& loggedFocus) {
         logLine("Vice Music: aberto dentro do celular!");
         return;
     }
+    if (!g_phoneAppOpen.load()) {
+        return;
+    }
     if (paramHash == kCloseHash) {
         g_phoneAppOpen.store(false);
         logLine("Vice Music: voltou para a tela inicial");
