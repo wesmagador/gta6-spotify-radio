@@ -216,7 +216,10 @@ void notifyNowPlaying() {
 }
 
 void initDatabinding() {
-    if (g_db.ready) return;
+    static bool attempted = false;
+    if (g_db.ready || attempted) return;
+    attempted = true;
+
     if (!nativeExists(0x8717141B28246B54ull) || !nativeExists(0x0BCAF521D9806AD8ull) ||
         !nativeExists(0xC8994726CCA3C094ull) || !nativeExists(0x14EA256C20AFB413ull)) {
         logLine("Vice Music: DATABINDING natives indisponiveis nesta build.");
@@ -224,7 +227,11 @@ void initDatabinding() {
     }
 
     g_db.root = DATABINDING::_DATABINDING_ADD_DATA_CONTAINER_FROM_PATH_BY_HASH(
-        reinterpret_cast<Any>(""), static_cast<Hash>(vice_radio::joaat("ViceMusic")));
+        static_cast<Any>(0), static_cast<Hash>(vice_radio::joaat("ViceMusic")));
+    if (g_db.root == 0 && nativeExists(0xA4497DA86744EBCBull)) {
+        g_db.root = DATABINDING::_DATABINDING_ADD_DATA_CONTAINER_BY_HASH(
+            0, static_cast<Hash>(vice_radio::joaat("ViceMusic")));
+    }
     if (g_db.root == 0) {
         logLine("Vice Music: falha ao criar container DATABINDING ViceMusic.");
         return;
@@ -566,20 +573,15 @@ void scriptMain() {
     g_spotify.start();
     g_spotify.ensurePlaylistPrefetched();
 
-    initDatabinding();
-
-    {
-        char msg[192]{};
-        std::snprintf(msg, sizeof(msg),
-                      "Vice Music pronto no celular! Abra o telefone e toque no icone rosa (fones). | MP3: %zu",
-                      g_mp3.trackCount());
-        showNotification(msg);
-    }
+    showNotification("Vice Music pronto no celular");
 
     uint64_t lastMp3Seq = 0;
 
     while (g_running.load()) {
         Ped playerPed = PLAYER::PLAYER_PED_ID();
+        if (!g_db.ready && playerPed.valid()) {
+            initDatabinding();
+        }
         bool nativePhone = (playerPed.valid() && PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(playerPed, FALSE) != 0);
 
         float vol01 = static_cast<float>(g_volume.load()) / 100.0f;
