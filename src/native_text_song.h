@@ -436,16 +436,14 @@ private:
         void* r = self->dictOrig_(dict, hash);
         if (r && !self->templateObj_.load(std::memory_order_relaxed) &&
             (hash == kDonorClassics || hash == 0xF3992334u || hash == kDonorTops || hash == 0x2226FB22u)) {
-            if (self->validateTemplateObj(reinterpret_cast<uintptr_t>(r), nullptr) > 0) {
-                self->templateObj_.store(r, std::memory_order_release);
-            }
+            self->templateObj_.store(r, std::memory_order_release);
         }
         return r;
     }
 
     uint32_t songAnswer(int which, const uint64_t* entity) {
         const uint32_t r = songOrig_[which] ? songOrig_[which](entity) : 0;
-        if (!entity || !isRangeAccessible(reinterpret_cast<uintptr_t>(entity), 16, false, false)) {
+        if (!entity || reinterpret_cast<uintptr_t>(entity) < 0x10000) {
             return r;
         }
         lastSongCallMs_.store(GetTickCount64(), std::memory_order_relaxed);

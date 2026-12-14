@@ -142,17 +142,24 @@ public:
             uiTab_ = nullptr;
         }
         built_ = false;
+        injected_ = false;
+        objValidated_ = false;
         obj_ = 0;
     }
 
     bool isInjected() const {
-        return bothOnWheel();
+        return injected_;
     }
 
-    // Returns 1 if tuned to VICE CLASSICS, 2 if tuned to VICE TOPS, 0 otherwise
+    bool verifyOnWheel() {
+        injected_ = bothOnWheel();
+        return injected_;
+    }
+
+    // Fast path: 0 VirtualQuery calls per frame once objValidated_ is verified
     int activeStation() const {
-        if (!obj_ || !built_) return 0;
-        const uint64_t cur = safeReadU64(obj_ + wheel_const::O_CUR);
+        if (!objValidated_ || !built_) return 0;
+        const uint64_t cur = *reinterpret_cast<const volatile uint64_t*>(obj_ + wheel_const::O_CUR);
         if (cur == 0) return 0;
         if (clone_[0] && cur == reinterpret_cast<uint64_t>(clone_[0])) return 1;
         if (clone_[1] && cur == reinterpret_cast<uint64_t>(clone_[1])) return 2;
@@ -172,20 +179,22 @@ public:
         uint16_t cnt = safeReadU16(obj_ + wheel_const::O_TAB_CNT);
         if (!tab || !cnt || cnt > 220) return;
 
+        uint8_t tabBuf[220 * 0x18]{};
+        if (!safeRead(tab, tabBuf, static_cast<size_t>(cnt) * 0x18u)) return;
+
         bool changed = false;
         for (uint16_t i = 0; i < cnt; ++i) {
+            const uint8_t* rec = tabBuf + static_cast<size_t>(i) * 0x18u;
+            uint32_t h = 0, curLbl = 0;
+            std::memcpy(&h, rec, 4);
+            std::memcpy(&curLbl, rec + 4, 4);
             const uintptr_t recAddr = tab + static_cast<uintptr_t>(i) * 0x18u;
-            const uint32_t h = safeReadU32(recAddr);
-            if (h == kViceClassicsHash) {
-                if (safeReadU32(recAddr + 4) != classicsLabel) {
-                    safeWrite(recAddr + 4, &classicsLabel, 4);
-                    changed = true;
-                }
-            } else if (h == kViceTopsHash) {
-                if (safeReadU32(recAddr + 4) != topsLabel) {
-                    safeWrite(recAddr + 4, &topsLabel, 4);
-                    changed = true;
-                }
+            if (h == kViceClassicsHash && curLbl != classicsLabel) {
+                safeWrite(recAddr + 4, &classicsLabel, 4);
+                changed = true;
+            } else if (h == kViceTopsHash && curLbl != topsLabel) {
+                safeWrite(recAddr + 4, &topsLabel, 4);
+                changed = true;
             }
         }
         if (changed && log) {
@@ -196,7 +205,7 @@ public:
     bool inject(LogFn log, void* (*vhGetGameBase)(), uint32_t classicsLabel, uint32_t topsLabel) {
         using namespace wheel_const;
         if (!findObject(log, vhGetGameBase)) return false;
-        if (bothOnWheel()) {
+        if (verifyOnWheel()) {
             updateLabels(log, classicsLabel, topsLabel);
             return true;
         }
@@ -300,6 +309,7 @@ public:
         logFmt(log, "ViceRadio wheel: 2 radios adicionadas nos slots %u e %u (wheel=%u, total=%u)",
                wheel, wheel + 1, newWheel, newCount);
 
+        injected_ = true;
         upsertUiEntries(log, classicsLabel, topsLabel);
         return true;
     }
@@ -309,6 +319,8 @@ private:
     uint8_t* clone_[2]{nullptr, nullptr};
     uint8_t* uiTab_ = nullptr;
     bool built_ = false;
+    bool injected_ = false;
+    bool objValidated_ = false;
     bool warnedBase_ = false;
     bool warnedObj_ = false;
     bool warnedRange_ = false;
@@ -323,8 +335,11 @@ private:
             }
             return false;
         }
-        obj_ = static_cast<uintptr_t>(safeReadU64(reinterpret_cast<uintptr_t>(base) + wheel_const::kRadioPtrRva));
-        if (!obj_) {
+        const uintptr_t nextObj = static_cast<uintptr_t>(
+            safeReadU64(reinterpret_cast<uintptr_t>(base) + wheel_const::kRadioPtrRva));
+        if (!nextObj) {
+            obj_ = 0;
+            objValidated_ = false;
             if (!warnedObj_) {
                 warnedObj_ = true;
                 logFmt(log, "ViceRadio wheel: aguardando objeto de radio (%llx)...",
@@ -332,20 +347,25 @@ private:
             }
             return false;
         }
-        return true;
+        if (nextObj != obj_ || !objValidated_) {
+            obj_ = nextObj;
+            objValidated_ = isRangeAccessible(obj_, 0x1000, false, false);
+        }
+        return objValidated_;
     }
 
     bool bothOnWheel() const {
-        if (!obj_ || !built_ || !clone_[0] || !clone_[1]) return false;
-        const uint32_t wheel = safeReadU32(obj_ + wheel_const::O_WHEEL);
+        if (!objValidated_ || !built_ || !clone_[0] || !clone_[1]) return false;
+        const uint32_t wheel = *reinterpret_cast<const volatile uint32_t*>(obj_ + wheel_const::O_WHEEL);
         if (wheel == 0 || wheel > 64) return false;
+        uint64_t list[64]{};
+        if (!safeRead(obj_ + wheel_const::O_LIST, list, 8ULL * wheel)) return false;
         bool found0 = false, found1 = false;
         const uint64_t p0 = reinterpret_cast<uint64_t>(clone_[0]);
         const uint64_t p1 = reinterpret_cast<uint64_t>(clone_[1]);
         for (uint32_t i = 0; i < wheel; ++i) {
-            const uint64_t v = safeReadU64(obj_ + wheel_const::O_LIST + 8ULL * i);
-            if (v == p0) found0 = true;
-            if (v == p1) found1 = true;
+            if (list[i] == p0) found0 = true;
+            if (list[i] == p1) found1 = true;
         }
         return found0 && found1;
     }
@@ -361,10 +381,19 @@ private:
             return;
         }
 
+        uint8_t tabBuf[200 * 0x18]{};
+        if (!safeRead(tab, tabBuf, static_cast<size_t>(cnt) * 0x18u)) return;
+
         auto findLogo = [&](uint32_t stationHash) -> uint64_t {
             for (uint16_t i = 0; i < cnt; ++i) {
-                const uintptr_t e = tab + static_cast<uintptr_t>(i) * 0x18u;
-                if (safeReadU32(e) == stationHash) return safeReadU64(e + 8);
+                const uint8_t* rec = tabBuf + static_cast<size_t>(i) * 0x18u;
+                uint32_t h = 0;
+                std::memcpy(&h, rec, 4);
+                if (h == stationHash) {
+                    uint64_t ptr = 0;
+                    std::memcpy(&ptr, rec + 8, 8);
+                    return ptr;
+                }
             }
             return 0;
         };
@@ -392,8 +421,11 @@ private:
         for (int s = 0; s < 2; ++s) {
             bool updated = false;
             for (uint16_t i = 0; i < cnt; ++i) {
-                const uintptr_t e = tab + static_cast<uintptr_t>(i) * 0x18u;
-                if (safeReadU32(e) == entries[s].hash) {
+                const uint8_t* rec = tabBuf + static_cast<size_t>(i) * 0x18u;
+                uint32_t h = 0;
+                std::memcpy(&h, rec, 4);
+                if (h == entries[s].hash) {
+                    const uintptr_t e = tab + static_cast<uintptr_t>(i) * 0x18u;
                     safeWrite(e + 4, &entries[s].label, 4);
                     if (entries[s].logo) safeWrite(e + 8, &entries[s].logo, 8);
                     updated = true;

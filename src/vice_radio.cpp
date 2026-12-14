@@ -101,10 +101,17 @@ void vhLog(const char* msg) {
 }
 
 bool isViceMapOrPausedActive() {
-    HWND vm = FindWindowW(L"ViceMapOverlayClass", nullptr);
-    if (vm && IsWindowVisible(vm)) return true;
-    ULONGLONG adv = g_lastGameTimerAdvanceMs.load(std::memory_order_relaxed);
-    if (adv != 0 && (GetTickCount64() - adv) > 220) return true;
+    static ULONGLONG lastCheckMs = 0;
+    static bool cachedViceMapVisible = false;
+    const ULONGLONG now = GetTickCount64();
+    if (now - lastCheckMs >= 250ULL) {
+        lastCheckMs = now;
+        HWND vm = FindWindowW(L"ViceMapOverlayClass", nullptr);
+        cachedViceMapVisible = (vm && IsWindowVisible(vm));
+    }
+    if (cachedViceMapVisible) return true;
+    const ULONGLONG adv = g_lastGameTimerAdvanceMs.load(std::memory_order_relaxed);
+    if (adv != 0 && (now - adv) > 220ULL) return true;
     return false;
 }
 
@@ -278,13 +285,14 @@ void drawShadowText(const char* utf8, float x, float y, float size, uint32_t rgb
 }
 
 void drawWheelOverlayCard() {
-    if (!g_showBanner.load() || !g_inVehicle.load() || isViceMapOrPausedActive()) return;
+    if (!g_showBanner.load() || !g_inVehicle.load()) return;
     const int st = g_station.load();
     if (st != STATION_CLASSICS && st != STATION_TOPS) return;
 
     const ULONGLONG now = GetTickCount64();
     const uint64_t wheelSeen = g_textSongHook.wheelOpenMs();
     if (wheelSeen == 0 || (now - wheelSeen) > 350ULL) return;
+    if (isViceMapOrPausedActive()) return;
 
     const float x = 0.018f;
     const float w = 0.195f;
@@ -358,7 +366,9 @@ void scriptMain() {
     int prevAppliedStation = -1;
     bool prevTextReady = false;
     bool announcedWheel = false;
+    uint64_t lastMp3Seq = 0;
     ULONGLONG lastInjectAttemptMs = 0;
+    ULONGLONG lastSongMetaSyncMs = 0;
 
     while (g_running.load()) {
         const ULONGLONG now = GetTickCount64();
@@ -369,9 +379,9 @@ void scriptMain() {
             g_lastGameTimerAdvanceMs.store(now, std::memory_order_relaxed);
         }
 
-        // Maintain native hooks + dual-station wheel injection
+        // Maintain native hooks + dual-station wheel injection (0 VirtualQuery per normal frame)
         const bool alreadyInjected = g_wheel.isInjected();
-        const ULONGLONG retryInterval = alreadyInjected ? 3000ULL : 500ULL;
+        const ULONGLONG retryInterval = alreadyInjected ? 10000ULL : 500ULL;
         if (now - lastInjectAttemptMs >= retryInterval) {
             lastInjectAttemptMs = now;
             if (!g_textSongHook.isInstalled()) {
@@ -381,7 +391,8 @@ void scriptMain() {
                 g_textSongHook.tryBuildFromTemplate(&vhLog);
             }
             const bool textReadyNow = g_textSongHook.isReady();
-            if (!alreadyInjected) {
+            const bool stillOnWheel = alreadyInjected ? g_wheel.verifyOnWheel() : false;
+            if (!stillOnWheel) {
                 if (g_wheel.inject(&vhLog, &getGameBase,
                                    g_textSongHook.classicsLabelHash(),
                                    g_textSongHook.topsLabelHash())) {
@@ -455,9 +466,14 @@ void scriptMain() {
             }
         }
 
-        // Update native wheel song/artist strings for both stations
-        g_textSongHook.setStationSong(0, g_mp3.currentTrackTitle(), g_mp3.currentTrackArtist());
-        g_textSongHook.setStationSong(1, g_spotify.currentTrackTitle(), g_spotify.currentTrackArtist());
+        // Update native wheel song/artist strings at most every 250ms (or immediately on MP3 track change)
+        const uint64_t mp3SeqNow = g_mp3.trackChangeSeq();
+        if (mp3SeqNow != lastMp3Seq || (now - lastSongMetaSyncMs) >= 250ULL) {
+            lastMp3Seq = mp3SeqNow;
+            lastSongMetaSyncMs = now;
+            g_textSongHook.setStationSong(0, g_mp3.currentTrackTitle(), g_mp3.currentTrackArtist());
+            g_textSongHook.setStationSong(1, g_spotify.currentTrackTitle(), g_spotify.currentTrackArtist());
+        }
 
         const vice_radio::SpatialParams sp = vice_radio::computeSpatialParams(
             inVeh,
