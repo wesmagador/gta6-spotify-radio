@@ -45,6 +45,24 @@ inline std::string trimUtf8(const std::string& s) {
     return s.substr(a, b - a);
 }
 
+inline std::string truncateUtf8Ellipsis(const std::string& s, size_t maxChars) {
+    if (maxChars < 4) maxChars = 4;
+    size_t chars = 0;
+    size_t cutByte = 0;
+    for (size_t i = 0; i < s.size();) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        size_t adv = (c < 0x80) ? 1 : ((c & 0xE0) == 0xC0) ? 2 : ((c & 0xF0) == 0xE0) ? 3 : 4;
+        if (i + adv > s.size()) adv = s.size() - i;
+        if (chars == maxChars - 3) cutByte = i;
+        ++chars;
+        i += adv;
+        if (chars > maxChars) {
+            return trimUtf8(s.substr(0, cutByte)) + "...";
+        }
+    }
+    return s;
+}
+
 inline bool isStrictMp3Filename(const std::wstring& name) {
     if (name.size() <= 4) return false;
     size_t n = name.size();
@@ -295,7 +313,7 @@ public:
         }
         if (needOpen) {
             player_.playFile(pathToOpen);
-            hasOpenedTrack_ = true;
+            hasOpenedTrack_.store(true);
             playing_.store(true);
             trackChangeSeq_.fetch_add(1);
         } else {
@@ -311,7 +329,7 @@ public:
 
     void stop() {
         playing_.store(false);
-        hasOpenedTrack_ = false;
+        hasOpenedTrack_.store(false);
         player_.stop();
     }
 
@@ -329,7 +347,7 @@ public:
     void rescan() {
         scanFolder(dir_);
         if (playing_.load()) {
-            hasOpenedTrack_ = false;
+            hasOpenedTrack_.store(false);
             play();
         }
     }
@@ -341,8 +359,49 @@ public:
         updateLabelLocked();
     }
 
+    void setVolume01(float vol01) {
+        player_.setSpatial(std::clamp(vol01, 0.0f, 1.0f), 0.0f, 0.0f);
+    }
+
     void setSpatial(float gain, float pan, float muffle) {
         player_.setSpatial(gain, pan, muffle);
+    }
+
+    std::vector<std::string> getTrackLabels() const {
+        std::lock_guard<std::mutex> lk(dataMtx_);
+        std::vector<std::string> out;
+        out.reserve(tracks_.size());
+        for (const auto& t : tracks_) out.push_back(t.displayLabel);
+        return out;
+    }
+
+    int currentTrackIndex() const {
+        std::lock_guard<std::mutex> lk(dataMtx_);
+        if (tracks_.empty() || order_.empty() || !hasOpenedTrack_.load()) return -1;
+        return static_cast<int>(order_[curOrderPos_ % order_.size()]);
+    }
+
+    bool isShuffle() const { return shuffle_.load(); }
+    bool isPaused() const { return hasOpenedTrack_.load() && !playing_.load(); }
+
+    void playTrackByIndex(size_t trackIndex) {
+        std::wstring pathToOpen;
+        {
+            std::lock_guard<std::mutex> lk(dataMtx_);
+            if (trackIndex >= tracks_.size()) return;
+            for (size_t i = 0; i < order_.size(); ++i) {
+                if (order_[i] == trackIndex) {
+                    curOrderPos_ = i;
+                    break;
+                }
+            }
+            pathToOpen = tracks_[trackIndex].path;
+            updateLabelLocked();
+        }
+        player_.playFile(pathToOpen);
+        hasOpenedTrack_.store(true);
+        playing_.store(true);
+        trackChangeSeq_.fetch_add(1);
     }
 
     // Call periodically from script tick so finished tracks auto-advance.

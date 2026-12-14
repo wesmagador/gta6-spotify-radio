@@ -1,45 +1,43 @@
-# ViceRadio — Rádios Extras no Estilo GTA VI + Áudio 3D + Spotify Direto
+# ViceRadio — App **Vice Music** (MP3 & Spotify) no Celular do GTA VI
 
-Plugin `.asi` (**ViceHook**) para **GTA VI (PC)** que adiciona um **carrossel horizontal idêntico ao HUD de rádio do GTA VI** com **duas estações extras** (sem substituir nem alterar nenhuma rádio original da Rockstar), **áudio espacial 3D abafado vindo do carro após sair dele** e integração **direta com o Spotify** (sem exigir o Spotify Desktop aberto).
+Plugin `.asi` (**ViceHook**) para **GTA VI (PC)** que adiciona o aplicativo **Vice Music** acoplado ao celular do jogo (**sem modificar nenhum arquivo `.rpf`**), permitindo escolher suas músicas **`.mp3`** locais ou faixas do **Spotify** diretamente pela tela do celular e continuar ouvindo **junto com o personagem** em qualquer lugar (a pé, correndo, dirigindo etc.).
 
-## O que vem nas rádios extras
+## Recursos Principais
 
-1. **`RÁDIO DO JOGO`** — mantém todas as rádios originais do GTA VI intactas. Se você girar a roda nativa do jogo, o mod devolve o controle automaticamente.
-2. **`VICE CLASSICS`** — rádio retrô que lê **apenas arquivos `.mp3`** dentro da pasta `mods\musics\` (com tags ID3 e ordem aleatória ou sequencial).
-3. **`VICE TOPS`** — rádio **integrada diretamente ao Spotify**, sem depender do aplicativo Spotify Desktop, com opção no `ViceRadio.ini` para escolher entre **`premium`** (padrão) e **`free`**.
-4. **`DESLIGADO`** — desliga as rádios customizadas.
-
-## Áudio 3D de Rádio do Carro (Estilo GTA)
-
-- **Dentro do veículo:** áudio estéreo limpo e completo (`muffle = 0`).
-- **Ao sair do carro:** a música continua tocando **suavemente e abafada vindo de dentro do veículo** (filtro passa-baixas acústico + atenuação pela distância até ~30 metros + balanço estéreo esquerda/direita conforme você anda e vira a câmera em volta do carro).
+- **Zero alterações em `.rpf` do jogo:** todas as 24 rádios originais do GTA VI ficam 100% intactas.
+- **Atalho integrado ao celular nativo do jogo:** ao puxar o celular no GTA VI, aparece o card **`APP DE MÚSICA | [M] ou [F6]`** para abrir o player direto.
+- **Player estilo smartphone (`Vice Music`):**
+  - Mostra relógio ao vivo do jogo, aba **MP3 (Local)** e aba **SPOTIFY**.
+  - Lista rolável para você escolher a música exata que quer ouvir.
+  - Quando você fecha/minimiza o celular (`Esc` / `Backspace` / `F6`), a música **continua tocando com o personagem**.
+- **Aba MP3 (`Vice Classics`):** lê **apenas arquivos `.mp3`** dentro da pasta `mods\musics\` (com tags ID3v1/ID3v2).
+- **Aba Spotify (`Vice Tops`):** integração **direta com o Spotify** (sem Spotify Desktop aberto), com opção **`premium`** (padrão) ou **`free`** no `ViceRadio.ini`.
 
 ## Controles
 
-- **`F6`** — Abre / fecha o carrossel visual de rádios estilo GTA VI
-- **`F7`** — Troca rapidamente para a próxima estação (`Rádio do Jogo` -> `Vice Classics` -> `Vice Tops` -> `Desligado`)
-- **Com o carrossel aberto (`F6`):**
-  - `Seta Esquerda / Direita` ou `L1 / R1` (controle): muda de estação
-  - `X` ou `Delete`: desliga (`DESLIGADO`)
-  - `N` / `]` e `B` / `[`: próxima / anterior faixa
-  - `Seta Cima / Baixo`: volume (`0–100%`)
-  - `P`: pausar / retomar
-  - `R`: reescanear a pasta `mods\musics\`
+- **`F6`** — Abre / minimiza o app **Vice Music** no celular (ou pressione **`M` / `Y` no controle** enquanto o celular do GTA VI estiver aberto)
+- **`F7`** — Play / Pause rápido a qualquer momento sem precisar abrir o celular
+- **Dentro do app (`Vice Music` aberto):**
+  - `Setas Cima / Baixo` (ou D-Pad): navega na lista de músicas (`PageUp`/`PageDown` pula 5 linhas)
+  - `Enter` / `Espaço` / `A` (controle): toca imediatamente a música selecionada
+  - `Setas Esq / Dir` / `Tab` / `L1 / R1`: alterna entre **MP3 (Local)** e **SPOTIFY**
+  - `P`: pausar / retomar • `N` / `]`: próxima faixa • `B` / `[`: faixa anterior
+  - `+` / `-`: ajusta o volume (`0–100%`)
+  - `S`: ativa/desativa ordem aleatória (`shuffle`)
+  - `R`: reescaneia `mods\musics\` e recarrega playlist do Spotify
+  - `X` / `Delete` / `X` (controle): parar reprodução
+  - `Esc` / `Backspace` / `F6` / `B` (controle): minimiza o celular (a música continua tocando com o personagem!)
 
-> Sem conflito com `F1` (`Reflex2`), `F3` / `F4` / `T` / `Y` (`ViMPPlus`), `F8` (`Coop4P`) ou `PageUp/PageDown`.
+> Sem conflito com `F1` (`Reflex2`), `F3` / `F4` / `T` / `Y` chat (`ViMPPlus`), `F8` (`Coop4P`) ou `PageUp/PageDown` fora do app.
 
-## Como Configurar o Spotify (`mods\ViceRadio.ini`)
-
-No arquivo `ViceRadio.ini` dentro da pasta `mods\`:
+## Configuração (`mods\ViceRadio.ini`)
 
 ```ini
 [vice_radio]
-station=0
+active_tab=0
 volume=80
-shuffle=1
-outside_range_meters=30
-play_outside_car=1
-show_banner=1
+shuffle=0
+show_now_playing=1
 
 [spotify]
 ; premium = padrao nativo (faixas completas via Web Playback SDK)
@@ -52,24 +50,22 @@ spotify_refresh_token=
 ```
 
 ### Modo `premium` (Padrão)
-Para reproduzir faixas completas direto da sua conta **Spotify Premium** pelo **Spotify Web Playback SDK** embutido:
-1. Acesse [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) e crie um app gratuito.
-2. Em **Redirect URIs**, adicione: `http://127.0.0.1:27654/callback`
-3. Copie o **Client ID** e cole em `spotify_client_id=` no `ViceRadio.ini`.
-4. Ao selecionar `VICE TOPS` no jogo pela primeira vez, faça o login único OAuth — o `spotify_refresh_token` fica salvo no `.ini` para os próximos jogos.
-   *(Se `spotify_client_id=` ficar vazio, a rádio toca automaticamente via stream direto da playlist para você já ouvir música imediatamente).*
+Para ouvir faixas completas com sua conta **Spotify Premium**:
+1. Crie um app gratuito no [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
+2. Adicione em **Redirect URIs**: `http://127.0.0.1:27654/callback`
+3. Cole o **Client ID** em `spotify_client_id=` no `ViceRadio.ini`.
+   *(Se `spotify_client_id=` ficar vazio, a aba Spotify lista e reproduz automaticamente os previews diretos da playlist configurada.)*
 
 ### Modo `free`
-Altere `spotify_mode=free` no `ViceRadio.ini`:
-- Não precisa de conta Premium nem Client ID; busca as faixas diretamente da playlist configurada em `spotify_playlist=` e reproduz com áudio 3D completo dentro/fora do carro.
+Defina `spotify_mode=free` no `ViceRadio.ini` para navegar pelas faixas da playlist configurada em `spotify_playlist=` e tocar sem login.
 
 ## Instalação
 
 Copie para a pasta `mods\` do seu runner (ex.: `C:\Users\Wesley\AppData\Local\larp\mods\`):
 - `dist\ViceRadio.asi`
 - `dist\ViceRadio.ini`
-- `dist\radio_icons\` (`radio_native.png`, `vice_classics.png`, `vice_tops.png`, `radio_off.png`)
-- Crie a pasta `mods\musics\` e coloque seus arquivos **`.mp3`** lá dentro.
+- `dist\radio_icons\` (`vice_classics.png`, `vice_tops.png`)
+- Crie `mods\musics\` e coloque seus arquivos **`.mp3`** lá dentro.
 
 ## Compilação (Zig)
 

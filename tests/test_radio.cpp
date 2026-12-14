@@ -202,6 +202,15 @@ int main() {
     CHECK(tracks[1].title == "Midnight City");
     std::printf("[PASS] Spotify mode/playlist & embed JSON parser verified\n");
 
+    // 6. UTF-8 safe UI ellipsis truncation (no broken multi-byte chars in phone list)
+    CHECK(vice_radio::truncateUtf8Ellipsis("Curta", 10) == "Curta");
+    std::string accented = "Café & Música Electrônica Muito Longa";
+    std::string cut = vice_radio::truncateUtf8Ellipsis(accented, 18);
+    CHECK(cut.size() >= 3 && cut.substr(cut.size() - 3) == "...");
+    std::wstring wround = vice_radio::utf8ToWide(cut);
+    CHECK(!wround.empty());
+    std::printf("[PASS] UTF-8 safe truncation for smartphone UI verified\n");
+
     std::printf("ALL VICERADIO TESTS PASSED!\n");
     return 0;
 }

@@ -370,13 +370,28 @@ public:
         }
     }
 
+    void ensurePlaylistPrefetched() {
+        if (usingPremiumSdk()) return;
+        std::lock_guard<std::mutex> lk(freeTracksMtx_);
+        if (freeTracks_.empty() && !prefetchQueued_.exchange(true)) {
+            enqueueFreeCmd(FreeCmd::PREFETCH_ONLY);
+        }
+    }
+
     void rescan() {
         if (!usingPremiumSdk()) {
+            prefetchQueued_.store(false);
             enqueueFreeCmd(FreeCmd::FETCH_PLAYLIST);
         }
     }
 
     void setShuffle(bool s) { shuffle_.store(s); }
+    bool isShuffle() const { return shuffle_.load(); }
+    bool isPaused() const { return wantActive_.load() && wantPaused_.load(); }
+
+    void setVolume01(float vol01) {
+        setSpatial(std::clamp(vol01, 0.0f, 1.0f), 0.0f, 0.0f);
+    }
 
     void setSpatial(float gain, float pan, float muffle) {
         gain_.store(std::clamp(gain, 0.0f, 1.5f), std::memory_order_relaxed);
@@ -385,6 +400,44 @@ public:
         if (!usingPremiumSdk()) {
             freePlayer_.setSpatial(gain, pan, muffle);
         }
+    }
+
+    std::vector<std::string> getTrackLabels() const {
+        if (usingPremiumSdk()) {
+            std::vector<std::string> out;
+            out.push_back("[Spotify Premium SDK] " + currentTrackLabel());
+            return out;
+        }
+        std::lock_guard<std::mutex> lk(freeTracksMtx_);
+        std::vector<std::string> out;
+        out.reserve(freeTracks_.size());
+        for (const auto& t : freeTracks_) {
+            out.push_back(t.artist.empty() ? t.title : (t.artist + " - " + t.title));
+        }
+        return out;
+    }
+
+    int currentTrackIndex() const {
+        if (usingPremiumSdk()) return wantActive_.load() ? 0 : -1;
+        std::lock_guard<std::mutex> lk(freeTracksMtx_);
+        if (freeTracks_.empty() || freeOrder_.empty() || !hasFreeLoaded_.load()) return -1;
+        return static_cast<int>(freeOrder_[freePos_ % freeOrder_.size()]);
+    }
+
+    void playTrackByIndex(size_t trackIndex) {
+        if (usingPremiumSdk()) {
+            play();
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lk(freeTracksMtx_);
+            if (trackIndex >= freeTracks_.size()) return;
+            requestedTrackIdx_.store(static_cast<int>(trackIndex));
+        }
+        wantActive_.store(true);
+        wantPaused_.store(false);
+        enqueueFreeCmd(FreeCmd::PLAY_INDEX);
+        cv_.notify_one();
     }
 
     void tick() {
@@ -415,7 +468,7 @@ public:
     }
 
 private:
-    enum class FreeCmd { FETCH_PLAYLIST, PLAY, NEXT, PREV };
+    enum class FreeCmd { PREFETCH_ONLY, FETCH_PLAYLIST, PLAY, PLAY_INDEX, NEXT, PREV };
 
     mutable std::mutex cfgMtx_;
     SpotifyMode mode_ = SpotifyMode::Premium;
@@ -431,6 +484,8 @@ private:
     std::atomic<bool> shuffle_{true};
     std::atomic<bool> launchEdgeRequested_{false};
     std::atomic<bool> hasFreeLoaded_{false};
+    std::atomic<bool> prefetchQueued_{false};
+    std::atomic<int> requestedTrackIdx_{-1};
 
     std::atomic<float> gain_{0.8f};
     std::atomic<float> pan_{0.0f};
@@ -447,6 +502,7 @@ private:
     std::condition_variable cv_;
     std::queue<FreeCmd> freeQueue_;
 
+    mutable std::mutex freeTracksMtx_;
     std::vector<SpotifyEmbedTrack> freeTracks_;
     std::vector<size_t> freeOrder_;
     size_t freePos_ = 0;
@@ -545,7 +601,10 @@ private:
     }
 
     bool ensureFreePlaylistLoaded() {
-        if (!freeTracks_.empty()) return true;
+        {
+            std::lock_guard<std::mutex> lk(freeTracksMtx_);
+            if (!freeTracks_.empty()) return true;
+        }
         std::string plId;
         {
             std::lock_guard<std::mutex> lk(cfgMtx_);
@@ -562,6 +621,7 @@ private:
             setLabel("Playlist sem previews no Spotify");
             return false;
         }
+        std::lock_guard<std::mutex> lk(freeTracksMtx_);
         freeTracks_.swap(parsed);
         freeOrder_.resize(freeTracks_.size());
         for (size_t i = 0; i < freeTracks_.size(); ++i) freeOrder_[i] = i;
@@ -582,10 +642,19 @@ private:
             CreateDirectoryW(tempDir_.c_str(), nullptr);
         }
 
-        size_t tries = std::min<size_t>(3, freeOrder_.size());
+        size_t tries = 1;
+        {
+            std::lock_guard<std::mutex> lk(freeTracksMtx_);
+            tries = std::min<size_t>(3, freeOrder_.size());
+        }
         for (size_t attempt = 0; attempt < tries && running_.load(); ++attempt) {
-            size_t idx = freeOrder_[freePos_ % freeOrder_.size()];
-            const auto& tr = freeTracks_[idx];
+            SpotifyEmbedTrack tr{};
+            {
+                std::lock_guard<std::mutex> lk(freeTracksMtx_);
+                if (freeOrder_.empty() || freeTracks_.empty()) return;
+                size_t idx = freeOrder_[freePos_ % freeOrder_.size()];
+                tr = freeTracks_[idx];
+            }
             setLabel(tr.artist.empty() ? tr.title : (tr.artist + " - " + tr.title));
 
             std::wstring host, path;
@@ -610,7 +679,8 @@ private:
                     return;
                 }
             }
-            freePos_ = (freePos_ + 1) % freeOrder_.size();
+            std::lock_guard<std::mutex> lk(freeTracksMtx_);
+            if (!freeOrder_.empty()) freePos_ = (freePos_ + 1) % freeOrder_.size();
         }
     }
 
@@ -1085,16 +1155,42 @@ boot();
             }
             if (!hasCmd) continue;
 
-            if (cmd == FreeCmd::FETCH_PLAYLIST) {
-                freeTracks_.clear();
+            if (cmd == FreeCmd::PREFETCH_ONLY) {
+                ensureFreePlaylistLoaded();
+            } else if (cmd == FreeCmd::FETCH_PLAYLIST) {
+                {
+                    std::lock_guard<std::mutex> lk(freeTracksMtx_);
+                    freeTracks_.clear();
+                    freeOrder_.clear();
+                    freePos_ = 0;
+                }
+                ensureFreePlaylistLoaded();
                 if (wantActive_.load()) playFreeAtCurrent();
             } else if (cmd == FreeCmd::PLAY) {
                 playFreeAtCurrent();
+            } else if (cmd == FreeCmd::PLAY_INDEX) {
+                int target = requestedTrackIdx_.exchange(-1);
+                if (target >= 0) {
+                    std::lock_guard<std::mutex> lk(freeTracksMtx_);
+                    for (size_t i = 0; i < freeOrder_.size(); ++i) {
+                        if (freeOrder_[i] == static_cast<size_t>(target)) {
+                            freePos_ = i;
+                            break;
+                        }
+                    }
+                }
+                playFreeAtCurrent();
             } else if (cmd == FreeCmd::NEXT) {
-                if (!freeOrder_.empty()) freePos_ = (freePos_ + 1) % freeOrder_.size();
+                {
+                    std::lock_guard<std::mutex> lk(freeTracksMtx_);
+                    if (!freeOrder_.empty()) freePos_ = (freePos_ + 1) % freeOrder_.size();
+                }
                 playFreeAtCurrent();
             } else if (cmd == FreeCmd::PREV) {
-                if (!freeOrder_.empty()) freePos_ = (freePos_ + freeOrder_.size() - 1) % freeOrder_.size();
+                {
+                    std::lock_guard<std::mutex> lk(freeTracksMtx_);
+                    if (!freeOrder_.empty()) freePos_ = (freePos_ + freeOrder_.size() - 1) % freeOrder_.size();
+                }
                 playFreeAtCurrent();
             }
         }
