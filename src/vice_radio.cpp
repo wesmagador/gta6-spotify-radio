@@ -16,9 +16,7 @@
 #include <audiopolicy.h>
 
 #include <algorithm>
-#include <array>
 #include <atomic>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -35,25 +33,21 @@
 
 namespace {
 
-constexpr int kMaxUiTracks = 20;
-
-enum AppTab : int {
-    TAB_MP3 = 0,
-    TAB_SPOTIFY = 1,
-    TAB_COUNT = 2,
-};
-
-enum ActiveSource : int {
-    SOURCE_NONE = 0,
-    SOURCE_MP3 = 1,
-    SOURCE_SPOTIFY = 2,
+enum RadioStation : int {
+    STATION_OFF = 0,       // Desligado (usa radio normal do jogo sem interferir)
+    STATION_CLASSICS = 1,  // Vice Classics (.mp3 em mods\musics\)
+    STATION_TOPS = 2,      // Vice Tops (Spotify direto: premium padrao / free)
+    STATION_COUNT = 3,
 };
 
 struct RadioConfig {
-    int activeTab = TAB_MP3;
+    int station = STATION_OFF;
     int volume = 80;
-    bool shuffle = false;
-    bool showNowPlaying = true;
+    bool shuffle = true;
+    float outsideRangeMeters = 30.0f;
+    bool playOutsideCar = true;
+    bool showBanner = true;
+    bool autoYieldNativeRadio = false;
 
     vice_radio::SpotifyMode spotifyMode = vice_radio::SpotifyMode::Premium;
     std::string spotifyPlaylist = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
@@ -62,56 +56,46 @@ struct RadioConfig {
     std::string spotifyRefreshToken;
 };
 
-struct DbState {
-    bool ready = false;
-    Hash root = 0;
-    Hash screenMode = 0;
-    Hash focusIdx = 0;
-    Hash tab = 0;
-    Hash playState = 0;
-    Hash shuffle = 0;
-    Hash volStep = 0;
-    Hash volFloat = 0;
-    Hash isEmpty = 0;
-    Hash mp3Count = 0;
-    Hash mp3PlayingIdx = 0;
-    Hash spCount = 0;
-    Hash spPlayingIdx = 0;
-
-    int lastScreenMode = -1;
-    int lastFocusIdx = -1;
-    int lastTab = -1;
-    int lastPlayState = -1;
-    int lastShuffle = -1;
-    int lastVolStep = -1;
-    float lastVolFloat = -1.0f;
-    int lastIsEmpty = -1;
-    int lastMp3Count = -1;
-    int lastMp3PlayingIdx = -99;
-    int lastSpCount = -1;
-    int lastSpPlayingIdx = -99;
-};
-
 HMODULE g_module = nullptr;
 std::string g_baseDir;
 std::string g_iniPath;
 std::wstring g_musicsDir;
 RadioConfig g_cfg{};
-DbState g_db{};
 
 vice_radio::Mp3Station g_mp3;
 vice_radio::SpotifyDirectStation g_spotify;
 
 std::atomic<bool> g_running{false};
-std::atomic<bool> g_phoneAppOpen{false};
-std::atomic<int> g_tab{TAB_MP3};
-std::atomic<int> g_source{SOURCE_NONE};
+std::atomic<bool> g_carouselOpen{false};
+std::atomic<int> g_station{STATION_OFF};
+std::atomic<int> g_lastCustomStation{STATION_CLASSICS};
 std::atomic<int> g_volume{80};
-std::atomic<bool> g_shuffle{false};
+std::atomic<bool> g_shuffle{true};
+std::atomic<float> g_outsideRange{30.0f};
+std::atomic<bool> g_playOutsideCar{true};
+std::atomic<bool> g_showBanner{true};
+std::atomic<bool> g_autoYieldNative{false};
+std::atomic<bool> g_inVehicle{false};
 
-inline Hash addDataFloatByHash(int parent, Hash name, float val) {
-    return vh::invoke<Hash>(0xC3856A76111FE6C8ull, parent, name, val);
-}
+std::atomic<bool> g_reqApplyState{true};
+std::atomic<bool> g_reqTogglePlay{false};
+std::atomic<bool> g_reqNext{false};
+std::atomic<bool> g_reqPrev{false};
+std::atomic<bool> g_reqRescan{false};
+
+ULONGLONG g_carouselUntilMs = 0;
+
+// 3D vehicle audio tracking (runs on GTA script fiber)
+Entity g_radioVehicle{};
+vice_radio::Vec3 g_lastVehPos{0.0f, 0.0f, 0.0f};
+bool g_hasRadioVehicle = false;
+int g_lastNativeStationIdx = -1;
+vice_radio::SpatialParams g_lastSpatial{};
+
+// Square PNG cover textures loaded via ViceHook for the 2 custom stations
+int g_texClassics = -1;
+int g_texTops = -1;
+bool g_texturesLoaded = false;
 
 std::string getIniString(const char* section, const char* key, const char* defVal, const char* path) {
     char buf[512]{};
@@ -121,13 +105,14 @@ std::string getIniString(const char* section, const char* key, const char* defVa
 
 void writeIniDefaultsIfMissing() {
     if (g_iniPath.empty()) return;
-    if (GetPrivateProfileIntA("vice_radio", "active_tab", -1, g_iniPath.c_str()) < 0) {
-        WritePrivateProfileStringA("vice_radio", "active_tab", "0", g_iniPath.c_str());
-        if (GetPrivateProfileIntA("vice_radio", "volume", -1, g_iniPath.c_str()) < 0) {
-            WritePrivateProfileStringA("vice_radio", "volume", "80", g_iniPath.c_str());
-        }
-        WritePrivateProfileStringA("vice_radio", "shuffle", "0", g_iniPath.c_str());
-        WritePrivateProfileStringA("vice_radio", "show_now_playing", "1", g_iniPath.c_str());
+    if (GetPrivateProfileIntA("vice_radio", "volume", -1, g_iniPath.c_str()) < 0) {
+        WritePrivateProfileStringA("vice_radio", "station", "0", g_iniPath.c_str());
+        WritePrivateProfileStringA("vice_radio", "volume", "80", g_iniPath.c_str());
+        WritePrivateProfileStringA("vice_radio", "shuffle", "1", g_iniPath.c_str());
+        WritePrivateProfileStringA("vice_radio", "outside_range_meters", "30", g_iniPath.c_str());
+        WritePrivateProfileStringA("vice_radio", "play_outside_car", "1", g_iniPath.c_str());
+        WritePrivateProfileStringA("vice_radio", "show_banner", "1", g_iniPath.c_str());
+        WritePrivateProfileStringA("vice_radio", "auto_yield_native_radio", "0", g_iniPath.c_str());
     }
     if (getIniString("spotify", "spotify_mode", "", g_iniPath.c_str()).empty()) {
         WritePrivateProfileStringA("spotify", "spotify_mode", "premium", g_iniPath.c_str());
@@ -165,14 +150,19 @@ void loadConfig() {
     if (g_iniPath.empty()) return;
     writeIniDefaultsIfMissing();
 
-    int tab = GetPrivateProfileIntA("vice_radio", "active_tab", TAB_MP3, g_iniPath.c_str());
-    g_cfg.activeTab = std::clamp(tab, 0, TAB_COUNT - 1);
+    int st = GetPrivateProfileIntA("vice_radio", "station", STATION_OFF, g_iniPath.c_str());
+    if (st != STATION_CLASSICS && st != STATION_TOPS) st = STATION_OFF;
+    g_cfg.station = st;
 
     int vol = GetPrivateProfileIntA("vice_radio", "volume", 80, g_iniPath.c_str());
     g_cfg.volume = std::clamp(vol, 0, 100);
 
-    g_cfg.shuffle = GetPrivateProfileIntA("vice_radio", "shuffle", 0, g_iniPath.c_str()) != 0;
-    g_cfg.showNowPlaying = GetPrivateProfileIntA("vice_radio", "show_now_playing", 1, g_iniPath.c_str()) != 0;
+    g_cfg.shuffle = GetPrivateProfileIntA("vice_radio", "shuffle", 1, g_iniPath.c_str()) != 0;
+    int range = GetPrivateProfileIntA("vice_radio", "outside_range_meters", 30, g_iniPath.c_str());
+    g_cfg.outsideRangeMeters = static_cast<float>(std::clamp(range, 5, 100));
+    g_cfg.playOutsideCar = GetPrivateProfileIntA("vice_radio", "play_outside_car", 1, g_iniPath.c_str()) != 0;
+    g_cfg.showBanner = GetPrivateProfileIntA("vice_radio", "show_banner", 1, g_iniPath.c_str()) != 0;
+    g_cfg.autoYieldNativeRadio = GetPrivateProfileIntA("vice_radio", "auto_yield_native_radio", 0, g_iniPath.c_str()) != 0;
 
     std::string modeStr = getIniString("spotify", "spotify_mode", "premium", g_iniPath.c_str());
     g_cfg.spotifyMode = vice_radio::parseSpotifyMode(modeStr);
@@ -182,375 +172,328 @@ void loadConfig() {
     g_cfg.spotifyPort = GetPrivateProfileIntA("spotify", "spotify_port", 27654, g_iniPath.c_str());
     g_cfg.spotifyRefreshToken = getIniString("spotify", "spotify_refresh_token", "", g_iniPath.c_str());
 
-    g_tab.store(g_cfg.activeTab);
+    g_station.store(g_cfg.station);
+    if (g_cfg.station == STATION_CLASSICS || g_cfg.station == STATION_TOPS) {
+        g_lastCustomStation.store(g_cfg.station);
+    }
     g_volume.store(g_cfg.volume);
     g_shuffle.store(g_cfg.shuffle);
+    g_outsideRange.store(g_cfg.outsideRangeMeters);
+    g_playOutsideCar.store(g_cfg.playOutsideCar);
+    g_showBanner.store(g_cfg.showBanner);
+    g_autoYieldNative.store(g_cfg.autoYieldNativeRadio);
 }
 
 void saveConfig() {
     if (g_iniPath.empty()) return;
     char buf[32]{};
-    std::snprintf(buf, sizeof(buf), "%d", g_tab.load());
-    WritePrivateProfileStringA("vice_radio", "active_tab", buf, g_iniPath.c_str());
+    std::snprintf(buf, sizeof(buf), "%d", g_station.load());
+    WritePrivateProfileStringA("vice_radio", "station", buf, g_iniPath.c_str());
 
     std::snprintf(buf, sizeof(buf), "%d", g_volume.load());
     WritePrivateProfileStringA("vice_radio", "volume", buf, g_iniPath.c_str());
 
     WritePrivateProfileStringA("vice_radio", "shuffle", g_shuffle.load() ? "1" : "0", g_iniPath.c_str());
+    WritePrivateProfileStringA("vice_radio", "play_outside_car", g_playOutsideCar.load() ? "1" : "0", g_iniPath.c_str());
+    WritePrivateProfileStringA("vice_radio", "show_banner", g_showBanner.load() ? "1" : "0", g_iniPath.c_str());
 }
 
-std::string activeTrackDisplay() {
-    int src = g_source.load();
-    if (src == SOURCE_MP3) return g_mp3.currentTrackLabel();
-    if (src == SOURCE_SPOTIFY) return g_spotify.currentTrackLabel();
-    return {};
+void loadStationTextures() {
+    if (g_texturesLoaded) return;
+    g_texturesLoaded = true;
+    const char* classicsRel = "radio_icons\\vice_classics.png";
+    const char* topsRel = "radio_icons\\vice_tops.png";
+
+    g_texClassics = createTexture((g_baseDir + classicsRel).c_str());
+    if (g_texClassics < 0) g_texClassics = createTexture(classicsRel);
+
+    g_texTops = createTexture((g_baseDir + topsRel).c_str());
+    if (g_texTops < 0) g_texTops = createTexture(topsRel);
 }
 
-void notifyNowPlaying() {
-    if (!g_cfg.showNowPlaying) return;
-    std::string track = vice_radio::truncateUtf8Ellipsis(activeTrackDisplay(), 44);
-    if (!track.empty()) {
-        std::string msg = "Vice Music: " + track;
-        showNotification(msg.c_str());
-    }
-}
-
-void initDatabinding() {
-    static bool attempted = false;
-    if (g_db.ready || attempted) return;
-    attempted = true;
-
-    if (!nativeExists(0x8717141B28246B54ull) || !nativeExists(0x0BCAF521D9806AD8ull) ||
-        !nativeExists(0xC8994726CCA3C094ull) || !nativeExists(0x14EA256C20AFB413ull)) {
-        logLine("Vice Music: DATABINDING natives indisponiveis nesta build.");
-        return;
-    }
-
-    g_db.root = DATABINDING::_DATABINDING_ADD_DATA_CONTAINER_FROM_PATH_BY_HASH(
-        static_cast<Any>(0), static_cast<Hash>(vice_radio::joaat("ViceMusic")));
-    if (g_db.root == 0 && nativeExists(0xA4497DA86744EBCBull)) {
-        g_db.root = DATABINDING::_DATABINDING_ADD_DATA_CONTAINER_BY_HASH(
-            0, static_cast<Hash>(vice_radio::joaat("ViceMusic")));
-    }
-    if (g_db.root == 0) {
-        logLine("Vice Music: falha ao criar container DATABINDING ViceMusic.");
-        return;
-    }
-
-    int rootInt = static_cast<int>(g_db.root);
-    g_db.screenMode = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_screenMode")), 0);
-    g_db.focusIdx = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_focusIdx")), 0);
-    g_db.tab = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_tab")), g_tab.load());
-    g_db.playState = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_playState")), 0);
-    g_db.shuffle = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_shuffle")), g_shuffle.load() ? 1 : 0);
-
-    int volStepInit = std::clamp((g_volume.load() + 5) / 10, 0, 10);
-    float volFloatInit = static_cast<float>(g_volume.load()) / 100.0f;
-    g_db.volStep = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_volStep")), volStepInit);
-    g_db.volFloat = addDataFloatByHash(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_volFloat")), volFloatInit);
-
-    int mp3CountInit = std::min(kMaxUiTracks, static_cast<int>(g_mp3.trackCount()));
-    int spCountInit = std::min(kMaxUiTracks, static_cast<int>(g_spotify.getTrackLabels().size()));
-    int isEmptyInit = ((g_tab.load() == TAB_MP3 ? mp3CountInit : spCountInit) == 0) ? 1 : 0;
-
-    g_db.isEmpty = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_isEmpty")), isEmptyInit);
-    g_db.mp3Count = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_mp3Count")), mp3CountInit);
-    g_db.mp3PlayingIdx = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_mp3PlayingIdx")), -1);
-    g_db.spCount = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_spCount")), spCountInit);
-    g_db.spPlayingIdx = DATABINDING::_DATABINDING_ADD_DATA_INT_BY_HASH(
-        rootInt, static_cast<Hash>(vice_radio::joaat("_spPlayingIdx")), -1);
-
-    g_db.lastScreenMode = 0;
-    g_db.lastFocusIdx = 0;
-    g_db.lastTab = g_tab.load();
-    g_db.lastPlayState = 0;
-    g_db.lastShuffle = g_shuffle.load() ? 1 : 0;
-    g_db.lastVolStep = volStepInit;
-    g_db.lastVolFloat = volFloatInit;
-    g_db.lastIsEmpty = isEmptyInit;
-    g_db.lastMp3Count = mp3CountInit;
-    g_db.lastMp3PlayingIdx = -1;
-    g_db.lastSpCount = spCountInit;
-    g_db.lastSpPlayingIdx = -1;
-    g_db.ready = true;
-
-    char logBuf[192]{};
-    std::snprintf(logBuf, sizeof(logBuf),
-                  "Vice Music: DATABINDING iniciado (root=0x%08X, screen=0x%08X, tab=0x%08X)",
-                  g_db.root, g_db.screenMode, g_db.tab);
-    logLine(logBuf);
-}
-
-void shutdownDatabinding() {
-    if (!g_db.ready || g_db.root == 0) return;
-    if (nativeExists(0xFABE0D25F5166C72ull)) {
-        DATABINDING::_DATABINDING_REMOVE_DATA_ENTRY(g_db.root);
-    }
-    g_db.ready = false;
-    g_db.root = 0;
-}
-
-void writeDbIntIfChanged(Hash handle, int value, int& cache) {
-    if (handle != 0 && value != cache) {
-        DATABINDING::_DATABINDING_WRITE_DATA_INT(static_cast<int>(handle), value);
-        cache = value;
+void triggerCarouselFlash(DWORD durationMs = 3200) {
+    if (g_showBanner.load() && g_inVehicle.load()) {
+        g_carouselUntilMs = GetTickCount64() + durationMs;
     }
 }
 
-void syncDatabinding() {
-    if (!g_db.ready) return;
-
-    int screenMode = g_phoneAppOpen.load() ? 1 : 0;
-    int tab = g_tab.load();
-    int src = g_source.load();
-
-    int playState = 0;
-    if (src == SOURCE_MP3) {
-        if (g_mp3.isPlaying()) playState = 1;
-        else if (g_mp3.isPaused()) playState = 3;
-    } else if (src == SOURCE_SPOTIFY) {
-        if (g_spotify.isPlaying()) playState = 2;
-        else if (g_spotify.isPaused()) playState = 3;
-    }
-
-    int shuffle = g_shuffle.load() ? 1 : 0;
-    int vol = g_volume.load();
-    int volStep = std::clamp((vol + 5) / 10, 0, 10);
-    float volFloat = static_cast<float>(vol) / 100.0f;
-
-    int mp3Count = std::min(kMaxUiTracks, static_cast<int>(g_mp3.trackCount()));
-    int spCount = std::min(kMaxUiTracks, static_cast<int>(g_spotify.getTrackLabels().size()));
-    int isEmpty = ((tab == TAB_MP3 ? mp3Count : spCount) == 0) ? 1 : 0;
-    int mp3PlayingIdx = (src == SOURCE_MP3 && g_mp3.isPlaying()) ? g_mp3.currentTrackIndex() : -1;
-    int spPlayingIdx = (src == SOURCE_SPOTIFY && g_spotify.isPlaying()) ? g_spotify.currentTrackIndex() : -1;
-
-    writeDbIntIfChanged(g_db.screenMode, screenMode, g_db.lastScreenMode);
-    writeDbIntIfChanged(g_db.tab, tab, g_db.lastTab);
-    writeDbIntIfChanged(g_db.playState, playState, g_db.lastPlayState);
-    writeDbIntIfChanged(g_db.shuffle, shuffle, g_db.lastShuffle);
-    writeDbIntIfChanged(g_db.volStep, volStep, g_db.lastVolStep);
-    if (g_db.volFloat != 0 && std::fabs(volFloat - g_db.lastVolFloat) > 0.005f) {
-        DATABINDING::_DATABINDING_WRITE_DATA_FLOAT(static_cast<int>(g_db.volFloat), volFloat);
-        g_db.lastVolFloat = volFloat;
-    }
-    writeDbIntIfChanged(g_db.isEmpty, isEmpty, g_db.lastIsEmpty);
-    writeDbIntIfChanged(g_db.mp3Count, mp3Count, g_db.lastMp3Count);
-    writeDbIntIfChanged(g_db.mp3PlayingIdx, mp3PlayingIdx, g_db.lastMp3PlayingIdx);
-    writeDbIntIfChanged(g_db.spCount, spCount, g_db.lastSpCount);
-    writeDbIntIfChanged(g_db.spPlayingIdx, spPlayingIdx, g_db.lastSpPlayingIdx);
+void drawShadowText(const char* utf8, float x, float y, float size, uint32_t rgba, int align) {
+    drawText(utf8, x + 0.0011f, y + 0.0018f, size, 0x000000CC, align);
+    drawText(utf8, x, y, size, rgba, align);
 }
 
-void playMp3At(int idx) {
-    int count = static_cast<int>(g_mp3.trackCount());
-    if (count <= 0) {
-        g_mp3.rescan();
-        count = static_cast<int>(g_mp3.trackCount());
-        if (count <= 0) return;
-    }
-    idx = std::clamp(idx, 0, count - 1);
-    g_spotify.pause();
-    g_mp3.playTrackByIndex(static_cast<size_t>(idx));
-    g_source.store(SOURCE_MP3);
-    notifyNowPlaying();
+const char* stationNameUtf8(int st) {
+    if (st == STATION_CLASSICS) return "VICE CLASSICS";
+    if (st == STATION_TOPS) return "VICE TOPS";
+    return "DESLIGADO";
 }
 
-void playSpotifyAt(int idx) {
-    g_mp3.pause();
-    if (g_spotify.usingPremiumSdk()) {
-        g_spotify.play();
-    } else {
-        int count = static_cast<int>(g_spotify.getTrackLabels().size());
-        if (count <= 0) {
-            g_spotify.ensurePlaylistPrefetched();
-            count = static_cast<int>(g_spotify.getTrackLabels().size());
+std::string currentSubtitleUtf8(int st) {
+    if (st == STATION_CLASSICS) {
+        std::string lbl = g_mp3.currentTrackLabel();
+        if (!g_mp3.isPlaying() && g_mp3.trackCount() > 0 && !g_lastSpatial.audible) {
+            return lbl + "  (Afastado do veiculo)";
         }
-        if (count > 0) {
-            idx = std::clamp(idx, 0, count - 1);
-            g_spotify.playTrackByIndex(static_cast<size_t>(idx));
-        }
+        return lbl;
     }
-    g_source.store(SOURCE_SPOTIFY);
-    notifyNowPlaying();
+    if (st == STATION_TOPS) {
+        return g_spotify.currentTrackLabel() + "  [" + g_spotify.modeBadge() + "]";
+    }
+    return "Radio customizada desligada";
 }
 
-void handlePhoneAction(uint32_t paramHash, bool& loggedFocus) {
-    static const uint32_t kFocusHash = vice_radio::joaat("VICE_MUSIC_FOCUS");
-    static const uint32_t kOpenHash = vice_radio::joaat("VICE_MUSIC_OPEN");
-    static const uint32_t kCloseHash = vice_radio::joaat("VM_ACT_CLOSE");
-    static const uint32_t kToggleTabHash = vice_radio::joaat("VM_ACT_TOGGLE_TAB");
-    static const uint32_t kPlayPauseHash = vice_radio::joaat("VM_ACT_PLAY_PAUSE");
-    static const uint32_t kNextHash = vice_radio::joaat("VM_ACT_NEXT");
-    static const uint32_t kPrevHash = vice_radio::joaat("VM_ACT_PREV");
-    static const uint32_t kVolUpHash = vice_radio::joaat("VM_ACT_VOL_UP");
-    static const uint32_t kVolDownHash = vice_radio::joaat("VM_ACT_VOL_DOWN");
-    static const uint32_t kShuffleHash = vice_radio::joaat("VM_ACT_SHUFFLE");
-    static const uint32_t kStopHash = vice_radio::joaat("VM_ACT_STOP");
-    static const uint32_t kRescanHash = vice_radio::joaat("VM_ACT_RESCAN");
-
-    static std::array<uint32_t, kMaxUiTracks> s_mp3ActHashes{};
-    static std::array<uint32_t, kMaxUiTracks> s_spActHashes{};
-    static bool s_hashesInit = false;
-    if (!s_hashesInit) {
-        s_hashesInit = true;
-        char buf[32]{};
-        for (int i = 0; i < kMaxUiTracks; ++i) {
-            std::snprintf(buf, sizeof(buf), "VM_ACT_MP3_%d", i);
-            s_mp3ActHashes[i] = vice_radio::joaat(buf);
-            std::snprintf(buf, sizeof(buf), "VM_ACT_SP_%d", i);
-            s_spActHashes[i] = vice_radio::joaat(buf);
-        }
-    }
-
-    if (paramHash == kFocusHash) {
-        if (!loggedFocus) {
-            loggedFocus = true;
-            logLine("Vice Music: icone focado no celular");
-        }
-        return;
-    }
-    if (paramHash == kOpenHash) {
-        g_phoneAppOpen.store(true);
-        loggedFocus = false;
-        g_spotify.ensurePlaylistPrefetched();
-        if (g_db.ready && g_db.focusIdx != 0) {
-            DATABINDING::_DATABINDING_WRITE_DATA_INT(static_cast<int>(g_db.focusIdx), 0);
-            g_db.lastFocusIdx = 0;
-        }
-        logLine("Vice Music: aberto dentro do celular!");
-        return;
-    }
-    if (!g_phoneAppOpen.load()) {
-        return;
-    }
-    if (paramHash == kCloseHash) {
-        g_phoneAppOpen.store(false);
-        logLine("Vice Music: voltou para a tela inicial");
-        return;
-    }
-    if (paramHash == kToggleTabHash) {
-        int nextTab = (g_tab.load() == TAB_MP3) ? TAB_SPOTIFY : TAB_MP3;
-        g_tab.store(nextTab);
-        saveConfig();
-        if (nextTab == TAB_SPOTIFY) {
-            g_spotify.ensurePlaylistPrefetched();
-        }
-        return;
-    }
-    if (paramHash == kPlayPauseHash) {
-        int src = g_source.load();
-        if (src == SOURCE_MP3) {
-            g_mp3.togglePlayPause();
-        } else if (src == SOURCE_SPOTIFY) {
-            g_spotify.togglePlayPause();
-        } else if (g_tab.load() == TAB_MP3) {
-            playMp3At(0);
+void applyStationPlayback(bool audibleNow) {
+    int st = g_station.load();
+    if (st == STATION_CLASSICS) {
+        g_spotify.pause();
+        if (audibleNow) {
+            g_mp3.play();
         } else {
-            playSpotifyAt(0);
+            g_mp3.pause();
         }
-        return;
-    }
-    if (paramHash == kNextHash) {
-        int src = g_source.load();
-        if (src == SOURCE_MP3) {
-            g_mp3.next();
-            notifyNowPlaying();
-        } else if (src == SOURCE_SPOTIFY) {
-            g_spotify.next();
-            notifyNowPlaying();
+    } else if (st == STATION_TOPS) {
+        g_mp3.pause();
+        if (audibleNow) {
+            g_spotify.play();
+        } else {
+            g_spotify.pause();
         }
-        return;
-    }
-    if (paramHash == kPrevHash) {
-        int src = g_source.load();
-        if (src == SOURCE_MP3) {
-            g_mp3.prev();
-            notifyNowPlaying();
-        } else if (src == SOURCE_SPOTIFY) {
-            g_spotify.prev();
-            notifyNowPlaying();
-        }
-        return;
-    }
-    if (paramHash == kVolUpHash) {
-        g_volume.store(std::clamp(g_volume.load() + 10, 0, 100));
-        saveConfig();
-        return;
-    }
-    if (paramHash == kVolDownHash) {
-        g_volume.store(std::clamp(g_volume.load() - 10, 0, 100));
-        saveConfig();
-        return;
-    }
-    if (paramHash == kShuffleHash) {
-        bool ns = !g_shuffle.load();
-        g_shuffle.store(ns);
-        g_mp3.setShuffle(ns);
-        g_spotify.setShuffle(ns);
-        saveConfig();
-        return;
-    }
-    if (paramHash == kStopHash) {
-        g_mp3.stop();
-        g_spotify.stop();
-        g_source.store(SOURCE_NONE);
-        return;
-    }
-    if (paramHash == kRescanHash) {
-        g_mp3.rescan();
-        g_spotify.rescan();
-        showNotification("Vice Music: lista atualizada!");
-        return;
-    }
-
-    for (int i = 0; i < kMaxUiTracks; ++i) {
-        if (paramHash == s_mp3ActHashes[i]) {
-            playMp3At(i);
-            return;
-        }
-        if (paramHash == s_spActHashes[i]) {
-            playSpotifyAt(i);
-            return;
-        }
+    } else {
+        g_mp3.pause();
+        g_spotify.pause();
     }
 }
 
-void pollNativePhoneUiEvents(bool nativePhone) {
-    static bool s_loggedFocus = false;
-    if (!nativePhone) {
-        if (g_phoneAppOpen.exchange(false)) {
-            syncDatabinding();
+void selectStation(int st, bool flash) {
+    if (st != STATION_CLASSICS && st != STATION_TOPS) {
+        st = STATION_OFF;
+    } else {
+        g_lastCustomStation.store(st);
+    }
+    g_station.store(st);
+    g_reqApplyState.store(true);
+    saveConfig();
+    if (flash && (st == STATION_CLASSICS || st == STATION_TOPS)) {
+        triggerCarouselFlash(3200);
+    }
+}
+
+void toggleCustomStation(bool flash) {
+    int cur = g_station.load();
+    int next = (cur == STATION_CLASSICS) ? STATION_TOPS : STATION_CLASSICS;
+    selectStation(next, flash);
+}
+
+void onKeyboard(DWORD key,
+                WORD /*repeats*/,
+                BYTE /*scanCode*/,
+                BOOL /*isExtended*/,
+                BOOL /*isWithAlt*/,
+                BOOL wasDownBefore,
+                BOOL isUpNow) {
+    if (isUpNow || wasDownBefore) return;
+
+    if (key == VK_F6) {
+        // So ativa o carrossel com F6 quando estiver dentro de um veiculo
+        if (!g_inVehicle.load()) {
+            g_carouselOpen.store(false);
+            g_carouselUntilMs = 0;
+            return;
         }
-        s_loggedFocus = false;
+        bool openNow = !g_carouselOpen.load();
+        if (openNow && g_station.load() == STATION_OFF) {
+            selectStation(g_lastCustomStation.load(), false);
+        }
+        g_carouselOpen.store(openNow);
+        if (!openNow) g_carouselUntilMs = 0;
         return;
     }
 
-    static const Hash kModChannel = static_cast<Hash>(vice_radio::joaat("ARCADE_GAME"));
-    for (int iter = 0; iter < 16 && UIEVENTS::EVENTS_UI_IS_PENDING(kModChannel); ++iter) {
-        uint64_t evt[4]{};
-        if (!UIEVENTS::EVENTS_UI_PEEK_MESSAGE(kModChannel, reinterpret_cast<Any>(evt))) {
+    if (!g_carouselOpen.load() || !g_inVehicle.load()) return;
+
+    switch (key) {
+        case VK_ESCAPE:
+        case VK_BACK:
+        case VK_RETURN:
+        case VK_SPACE:
+        case VK_GAMEPAD_A:
+        case VK_GAMEPAD_B:
+            g_carouselOpen.store(false);
+            g_carouselUntilMs = 0;
+            break;
+
+        case VK_LEFT:
+        case 'Q':
+        case VK_GAMEPAD_LEFT_SHOULDER:
+        case VK_GAMEPAD_DPAD_LEFT:
+        case VK_RIGHT:
+        case 'E':
+        case VK_TAB:
+        case VK_GAMEPAD_RIGHT_SHOULDER:
+        case VK_GAMEPAD_DPAD_RIGHT:
+            toggleCustomStation(true);
+            break;
+
+        case 'X':
+        case VK_DELETE:
+        case VK_GAMEPAD_X:
+            selectStation(STATION_OFF, false);
+            g_carouselOpen.store(false);
+            g_carouselUntilMs = 0;
+            break;
+
+        case 'N':
+        case VK_OEM_6:  // ']'
+            g_reqNext.store(true);
+            triggerCarouselFlash(3000);
+            break;
+
+        case 'B':
+        case VK_OEM_4:  // '['
+            g_reqPrev.store(true);
+            triggerCarouselFlash(3000);
+            break;
+
+        case 'P':
+        case VK_GAMEPAD_Y:
+            g_reqTogglePlay.store(true);
+            break;
+
+        case VK_UP:
+        case VK_OEM_PLUS:
+        case VK_ADD:
+        case VK_GAMEPAD_DPAD_UP:
+            g_volume.store(std::clamp(g_volume.load() + 5, 0, 100));
+            saveConfig();
+            break;
+
+        case VK_DOWN:
+        case VK_OEM_MINUS:
+        case VK_SUBTRACT:
+        case VK_GAMEPAD_DPAD_DOWN:
+            g_volume.store(std::clamp(g_volume.load() - 5, 0, 100));
+            saveConfig();
+            break;
+
+        case 'S': {
+            bool ns = !g_shuffle.load();
+            g_shuffle.store(ns);
+            g_mp3.setShuffle(ns);
+            g_spotify.setShuffle(ns);
+            saveConfig();
             break;
         }
-        const uint32_t* words = reinterpret_cast<const uint32_t*>(evt);
-        std::array<uint32_t, 8> copied{};
-        for (int i = 0; i < 8; ++i) copied[i] = words[i];
-        UIEVENTS::EVENTS_UI_POP_MESSAGE(kModChannel);
 
-        for (int i = 0; i < 8; ++i) {
-            if (copied[i] != 0) {
-                handlePhoneAction(copied[i], s_loggedFocus);
-            }
+        case 'R':
+            g_reqRescan.store(true);
+            break;
+
+        default:
+            break;
+    }
+}
+
+void drawCarouselHud() {
+    if (!g_inVehicle.load()) return;
+
+    bool open = g_carouselOpen.load();
+    bool flash = (GetTickCount64() < g_carouselUntilMs);
+    if (!open && !flash) return;
+
+    int active = g_station.load();
+    if (active != STATION_CLASSICS && active != STATION_TOPS) {
+        if (!open) return;
+        active = g_lastCustomStation.load();
+    }
+
+    loadStationTextures();
+
+    int scrW = GetSystemMetrics(SM_CXSCREEN);
+    int scrH = GetSystemMetrics(SM_CYSCREEN);
+    float aspect = (scrH > 0 && scrW > 0) ? (static_cast<float>(scrW) / static_cast<float>(scrH)) : (16.0f / 9.0f);
+
+    const float cardW = 0.068f;
+    const float cardH = cardW * aspect;
+    const float gap = 0.012f;
+    const float topY = 0.032f;
+    const float centerX = 0.500f;
+
+    float x0 = centerX - cardW - gap * 0.5f;  // VICE CLASSICS
+    float x1 = centerX + gap * 0.5f;          // VICE TOPS
+    float rowRight = x1 + cardW;
+
+    // Fundo 100% transparente (sem caixa escura opaca), igual ao carrossel nativo do GTA VI
+
+    // Trilho vertical esquerdo: VEICULO / RADIO / SOB DEMANDA
+    const float railLabelX = x0 - 0.042f;
+    const float railDotX = x0 - 0.033f;
+    drawRect(railDotX + 0.0020f, topY + 0.016f, 0.0014f, cardH - 0.030f, 0xFFFFFF66);
+    drawShadowText("VEICULO", railLabelX, topY + 0.008f, 0.0155f, 0xE6EBF5CC, 2);
+    drawRect(railDotX, topY + 0.015f, 0.0052f, 0.0052f * aspect, 0xFFFFFF88);
+
+    drawShadowText("RADIO", railLabelX, topY + cardH * 0.40f, 0.0175f, 0xFFFFFFFF, 2);
+    drawRect(railDotX - 0.002f, topY + cardH * 0.415f, 0.009f, 0.019f, 0xFFFFFFFF);
+
+    drawShadowText("SOB DEMANDA", railLabelX, topY + cardH - 0.025f, 0.0155f, 0xE6EBF5CC, 2);
+    drawRect(railDotX, topY + cardH - 0.018f, 0.0052f, 0.0052f * aspect, 0xFFFFFF88);
+
+    // Seta '<'
+    drawShadowText("<", x0 - 0.015f, topY + cardH * 0.39f, 0.022f, 0xFFFFFFE6, 1);
+
+    // Somente as 2 radios novas lado a lado
+    const int stations[2] = {STATION_CLASSICS, STATION_TOPS};
+    const float xs[2] = {x0, x1};
+    const int texs[2] = {g_texClassics, g_texTops};
+    const uint32_t fallbackCols[2] = {0xD62E88EE, 0x1DB954EE};
+
+    for (int i = 0; i < 2; ++i) {
+        bool isSelected = (active == stations[i]);
+        float x = xs[i];
+        float opacity = isSelected ? 1.0f : 0.70f;
+
+        if (isSelected) {
+            float b = 0.0028f;
+            float bh = b * aspect;
+            drawRect(x - b, topY - bh, cardW + b * 2.0f, cardH + bh * 2.0f, 0xFFFFFFFF);
         }
+
+        if (texs[i] >= 0) {
+            drawImage(texs[i], x, topY, cardW, cardH, opacity);
+        } else {
+            drawRect(x, topY, cardW, cardH, fallbackCols[i]);
+            drawShadowText(stationNameUtf8(stations[i]), x + cardW * 0.5f, topY + cardH * 0.42f, 0.015f, 0xFFFFFFFF, 1);
+        }
+    }
+
+    // Seta '>' e [X] DESLIGAR
+    drawShadowText(">", rowRight + 0.014f, topY + cardH * 0.39f, 0.022f, 0xFFFFFFE6, 1);
+    drawRect(rowRight + 0.026f, topY + cardH * 0.415f, 0.0115f, 0.0115f * aspect, 0xFFFFFFFF);
+    drawText("X", rowRight + 0.0318f, topY + cardH * 0.420f, 0.014f, 0x101218FF, 1);
+    drawShadowText("DESLIGAR", rowRight + 0.044f, topY + cardH * 0.415f, 0.016f, 0xFFFFFFFF, 0);
+
+    // Barra [L1] ---●--- [R1] logo abaixo das 2 radios
+    float barY = topY + cardH + 0.014f;
+    drawRect(0.415f, barY, 0.018f, 0.017f, 0xFFFFFFFF);
+    drawText("L1", 0.424f, barY + 0.001f, 0.014f, 0x11131AFF, 1);
+
+    drawRect(0.442f, barY + 0.007f, 0.116f, 0.003f, 0xFFFFFF66);
+    float thumbX = (active == STATION_CLASSICS) ? 0.456f : (0.558f - 0.032f);
+    drawRect(thumbX, barY + 0.006f, 0.032f, 0.005f, 0xFFFFFFFF);
+
+    drawRect(0.567f, barY, 0.018f, 0.017f, 0xFFFFFFFF);
+    drawText("R1", 0.576f, barY + 0.001f, 0.014f, 0x11131AFF, 1);
+
+    // Nome da estacao e musica atual centralizados sem caixa escura
+    drawShadowText(stationNameUtf8(active), centerX, barY + 0.024f, 0.021f, 0xFFFFFFFF, 1);
+    std::string sub = vice_radio::truncateUtf8Ellipsis(currentSubtitleUtf8(active), 42);
+    drawShadowText(sub.c_str(), centerX, barY + 0.049f, 0.0165f, 0xE8EEF8FF, 1);
+
+    if (open) {
+        char hints[128]{};
+        std::snprintf(hints, sizeof(hints),
+                      "[<-/->] Radio   [N/B] Faixa   [Cima/Baixo] Vol %d%%   [P] Pause   [X] Desligar",
+                      g_volume.load());
+        drawShadowText(hints, centerX, barY + 0.072f, 0.013f, 0xDCE3F0EE, 1);
     }
 }
 
@@ -574,22 +517,126 @@ void scriptMain() {
         });
     g_spotify.setShuffle(g_shuffle.load());
     g_spotify.start();
-    g_spotify.ensurePlaylistPrefetched();
 
-    showNotification("Vice Music pronto no celular");
+    keyboardHandlerRegister(onKeyboard);
+    showNotification("Vice Radio carregado [F6]");
 
+    bool prevInVeh = false;
+    bool prevAudible = true;
+    int prevAppliedStation = -1;
     uint64_t lastMp3Seq = 0;
+    ULONGLONG enteredVehAtMs = 0;
 
     while (g_running.load()) {
         Ped playerPed = PLAYER::PLAYER_PED_ID();
-        if (!g_db.ready && playerPed.valid()) {
-            initDatabinding();
-        }
-        bool nativePhone = (playerPed.valid() && PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(playerPed, FALSE) != 0);
+        bool inVeh = (playerPed.valid() && PED::IS_PED_IN_ANY_VEHICLE(playerPed, FALSE, FALSE, FALSE) != 0);
+        g_inVehicle.store(inVeh);
 
-        float vol01 = static_cast<float>(g_volume.load()) / 100.0f;
-        g_mp3.setVolume01(vol01);
-        g_spotify.setVolume01(vol01);
+        if (!inVeh && g_carouselOpen.load()) {
+            g_carouselOpen.store(false);
+            g_carouselUntilMs = 0;
+        }
+        if (g_carouselOpen.load()) {
+            blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
+        }
+
+        vice_radio::Vec3 playerPos{0.0f, 0.0f, 0.0f};
+        vice_radio::Vec3 camPos{0.0f, 0.0f, 0.0f};
+        float camYawDeg = 0.0f;
+        if (playerPed.valid()) {
+            Vector3 pp = ENTITY::GET_ENTITY_COORDS(playerPed, TRUE);
+            playerPos = {pp.x, pp.y, pp.z};
+            Vector3 cp = CAM::GET_FINAL_RENDERED_CAM_COORD();
+            camPos = {cp.x, cp.y, cp.z};
+            Vector3 cr = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+            if (cr.x == 0.0f && cr.y == 0.0f && cr.z == 0.0f) {
+                cr = CAM::GET_GAMEPLAY_CAM_ROT(2);
+            }
+            camYawDeg = cr.z;
+        }
+
+        bool vehAlive = false;
+        if (inVeh) {
+            Entity curVeh = PED::GET_VEHICLE_PED_IS_USING(playerPed, FALSE);
+            if (curVeh.valid() && ENTITY::DOES_ENTITY_EXIST(curVeh)) {
+                g_radioVehicle = curVeh;
+                g_hasRadioVehicle = true;
+                Vector3 vp = ENTITY::GET_ENTITY_COORDS(curVeh, TRUE);
+                g_lastVehPos = {vp.x, vp.y, vp.z};
+                vehAlive = true;
+            }
+            if (!prevInVeh) {
+                enteredVehAtMs = GetTickCount64();
+                g_lastNativeStationIdx = AUDIO::GET_PLAYER_RADIO_STATION_INDEX();
+            } else if (g_autoYieldNative.load() && !g_carouselOpen.load() &&
+                       (GetTickCount64() - enteredVehAtMs > 3500)) {
+                int nativeIdx = AUDIO::GET_PLAYER_RADIO_STATION_INDEX();
+                bool validIdxChanged = (g_lastNativeStationIdx >= 0 && g_lastNativeStationIdx != 255 &&
+                                        nativeIdx >= 0 && nativeIdx != 255 &&
+                                        nativeIdx != g_lastNativeStationIdx);
+                g_lastNativeStationIdx = nativeIdx;
+                if (validIdxChanged && (g_station.load() == STATION_CLASSICS || g_station.load() == STATION_TOPS)) {
+                    selectStation(STATION_OFF, false);
+                }
+            }
+        } else if (g_hasRadioVehicle && g_radioVehicle.valid()) {
+            if (ENTITY::DOES_ENTITY_EXIST(g_radioVehicle) && !ENTITY::IS_ENTITY_DEAD(g_radioVehicle)) {
+                Vector3 vp = ENTITY::GET_ENTITY_COORDS(g_radioVehicle, TRUE);
+                g_lastVehPos = {vp.x, vp.y, vp.z};
+                vehAlive = true;
+            } else {
+                g_hasRadioVehicle = false;
+                g_radioVehicle = Entity{};
+            }
+        }
+
+        if (inVeh && !prevInVeh) {
+            g_reqApplyState.store(true);
+            int st = g_station.load();
+            if (st == STATION_CLASSICS || st == STATION_TOPS) {
+                triggerCarouselFlash(3200);
+            }
+        }
+
+        vice_radio::SpatialParams sp = vice_radio::computeSpatialParams(
+            inVeh,
+            vehAlive && g_playOutsideCar.load(),
+            playerPos,
+            g_lastVehPos,
+            camPos,
+            camYawDeg,
+            static_cast<float>(g_volume.load()) / 100.0f,
+            g_outsideRange.load());
+        g_lastSpatial = sp;
+
+        g_mp3.setSpatial(sp.gain, sp.pan, sp.muffle);
+        g_spotify.setSpatial(sp.gain, sp.pan, sp.muffle);
+
+        int stNow = g_station.load();
+        if (g_reqApplyState.exchange(false) || (sp.audible != prevAudible) || (stNow != prevAppliedStation)) {
+            applyStationPlayback(sp.audible);
+            prevAudible = sp.audible;
+            prevAppliedStation = stNow;
+        }
+        prevInVeh = inVeh;
+
+        if (g_reqTogglePlay.exchange(false)) {
+            if (stNow == STATION_CLASSICS) g_mp3.togglePlayPause();
+            else if (stNow == STATION_TOPS) g_spotify.togglePlayPause();
+        }
+        if (g_reqNext.exchange(false)) {
+            if (stNow == STATION_CLASSICS) g_mp3.next();
+            else if (stNow == STATION_TOPS) g_spotify.next();
+        }
+        if (g_reqPrev.exchange(false)) {
+            if (stNow == STATION_CLASSICS) g_mp3.prev();
+            else if (stNow == STATION_TOPS) g_spotify.prev();
+        }
+        if (g_reqRescan.exchange(false)) {
+            g_mp3.rescan();
+            g_spotify.rescan();
+            showNotification("Vice Radio: musicas atualizadas!");
+        }
 
         g_mp3.tick();
         g_spotify.tick();
@@ -597,18 +644,16 @@ void scriptMain() {
         uint64_t seq = g_mp3.trackChangeSeq();
         if (seq != lastMp3Seq) {
             lastMp3Seq = seq;
-            if (g_source.load() == SOURCE_MP3 && g_mp3.isPlaying()) {
-                notifyNowPlaying();
+            if (g_station.load() == STATION_CLASSICS && sp.audible) {
+                triggerCarouselFlash(2800);
             }
         }
 
-        pollNativePhoneUiEvents(nativePhone);
-        syncDatabinding();
-
+        drawCarouselHud();
         WAIT(0);
     }
 
-    shutdownDatabinding();
+    keyboardHandlerUnregister(onKeyboard);
     g_mp3.shutdown();
     g_spotify.shutdown();
 }
@@ -623,6 +668,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID /*reserved*/) {
         scriptRegister(hModule, scriptMain);
     } else if (reason == DLL_PROCESS_DETACH) {
         g_running.store(false);
+        keyboardHandlerUnregister(onKeyboard);
         g_mp3.shutdown();
         g_spotify.shutdown();
         scriptUnregister(hModule);
