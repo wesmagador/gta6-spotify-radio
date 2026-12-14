@@ -211,6 +211,12 @@ int main() {
     CHECK(!wround.empty());
     std::printf("[PASS] UTF-8 safe truncation for smartphone UI verified\n");
 
+    // 7. RAGE joaat hash helper for UIEVENTS CELLPHONE / VICE_MUSIC_OPEN
+    CHECK(vice_radio::joaat("CELLPHONE") == vice_radio::joaat("cellphone"));
+    CHECK(vice_radio::joaat("VICE_MUSIC_OPEN") == vice_radio::joaat("vice_music_open"));
+    CHECK(vice_radio::joaat("VICE_MUSIC_OPEN") != vice_radio::joaat("VICE_MUSIC_FOCUS"));
+    std::printf("[PASS] RAGE joaat hash helper verified\n");
+
     std::printf("ALL VICERADIO TESTS PASSED!\n");
     return 0;
 }

@@ -19,6 +19,22 @@
 
 namespace vice_radio {
 
+inline uint32_t joaat(const char* s) {
+    if (!s) return 0;
+    uint32_t h = 0;
+    while (*s) {
+        char c = *s++;
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);
+        h += static_cast<uint8_t>(c);
+        h += (h << 10);
+        h ^= (h >> 6);
+    }
+    h += (h << 3);
+    h ^= (h >> 11);
+    h += (h << 15);
+    return h;
+}
+
 inline std::string wideToUtf8(const std::wstring& ws) {
     if (ws.empty()) return {};
     int bytes = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), static_cast<int>(ws.size()), nullptr, 0, nullptr, nullptr);

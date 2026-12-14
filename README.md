@@ -4,8 +4,8 @@ Plugin `.asi` (**ViceHook**) para **GTA VI (PC)** que adiciona o aplicativo **Vi
 
 ## Recursos Principais
 
-- **Zero alterações em `.rpf` do jogo:** todas as 24 rádios originais do GTA VI ficam 100% intactas.
-- **Ícone circular integrado no layout do celular:** quando você abre o celular do GTA VI, o ícone circular **`Vice Music`** aparece na grade do aparelho (por padrão no espaço livre ao lado das Configurações, ajustável com **`Alt + Setas`** e **`Alt + +/-`** e salvo no `.ini`).
+- **Zero alterações nos arquivos originais do jogo:** usa overlay virtual via **`vicerpf_mods.dll`** + **`mods\rpf\data.rpf`** (o `data.rpf` original na pasta do GTA VI fica 100% intacto!).
+- **Ícone nativo dentro do layout 3D do telefone:** injeta o ícone circular rosa com fone branco (**`Vice Music`**) direto na grade do celular do GTA VI (4ª fileira, ao lado de Configurações), usando a própria navegação e borda de foco nativa da Rockstar!
 - **Player estilo smartphone (`Vice Music`):**
   - Mostra relógio ao vivo do jogo, aba **MP3 (Local)** e aba **SPOTIFY**.
   - Lista rolável para você escolher a música exata que quer ouvir.
@@ -15,8 +15,7 @@ Plugin `.asi` (**ViceHook**) para **GTA VI (PC)** que adiciona o aplicativo **Vi
 
 ## Controles
 
-- **`F6`**, **`M` / `Y` no controle** ou **clicar no ícone circular do Vice Music** com o celular aberto: abre / minimiza o app **Vice Music**
-- **`Alt + Setas`** e **`Alt + +` / `-`** (com o celular aberto): ajusta posição e tamanho do ícone circular na grade do seu telefone (salva automático em `ViceRadio.ini`)
+- **Pelo celular do jogo:** abra o telefone do GTA VI, navegue até o ícone **rosa com fone de ouvido** (ao lado de Configurações) e aperte **Selecionar (`Enter` / `Espaço` / `A`)** — ou use **`M`** / **`Y`** / **`F6`**
 - **`F7`** — Play / Pause rápido a qualquer momento sem precisar abrir o celular
 - **Dentro do app (`Vice Music` aberto):**
   - `Setas Cima / Baixo` (ou D-Pad): navega na lista de músicas (`PageUp`/`PageDown` pula 5 linhas)
@@ -63,9 +62,9 @@ Defina `spotify_mode=free` no `ViceRadio.ini` para navegar pelas faixas da playl
 ## Instalação
 
 Copie para a pasta `mods\` do seu runner (ex.: `C:\Users\Wesley\AppData\Local\larp\mods\`):
-- `dist\ViceRadio.asi`
-- `dist\ViceRadio.ini`
+- `dist\ViceRadio.asi` e `dist\ViceRadio.ini`
 - `dist\radio_icons\` (`vice_classics.png`, `vice_tops.png`)
+- Para o ícone dentro do layout 3D do celular (sem alterar arquivos do jogo): `vicerpf_mods.dll` na pasta `mods\` + `data.rpf` gerado por `vicerpf mod pack` em `mods\rpf\data.rpf` a partir de `phone_rpf_mod\mod_files\` *(para remover, basta apagar `vicerpf_mods.dll` e `mods\rpf\`)*.
 - Crie `mods\musics\` e coloque seus arquivos **`.mp3`** lá dentro.
 
 ## Compilação (Zig)
