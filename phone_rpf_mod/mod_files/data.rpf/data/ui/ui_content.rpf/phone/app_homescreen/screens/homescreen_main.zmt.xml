@@ -1,0 +1,1723 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RBF0 data (vicerpf): values, strings and elements may be edited; the layout is in docs/FORMAT.md -->
+<rbf version="1">
+  <UIScreen>
+    <LayoutParams>
+      <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+      <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+      <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+      <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+    </LayoutParams>
+    <BehaviorSet>
+      <Behaviors>
+        <Item type="uiScreenHotkeyBehavior">
+          <Name>select</Name>
+          <ScriptEventOp>
+            <EventChannel>CELLPHONE</EventChannel>
+            <HashParameter>LaunchFocusedApp</HashParameter>
+          </ScriptEventOp>
+          <HintText>IB_SELECT</HintText>
+          <HintVisible value="bool:false"/>
+          <Message>rage__fwuiInputMessageAccept</Message>
+        </Item>
+        <Item type="uiScreenHotkeyBehavior">
+          <Name>suggestions</Name>
+          <ScriptEventOp>
+            <EventChannel>CELLPHONE</EventChannel>
+            <HashParameter>LaunchSuggestionsView</HashParameter>
+          </ScriptEventOp>
+          <HintText>HOMESCREEN_REMINDERS_PROMPT</HintText>
+          <HintVisible value="bool:false"/>
+          <Message>rage__fwuiInputMessageMenuOption</Message>
+        </Item>
+        <Item type="uiScreenHotkeyBehavior">
+          <Name>back</Name>
+          <ScriptEventOp>
+            <EventChannel>CELLPHONE</EventChannel>
+            <HashParameter>TEMP_EXIT_SCREEN</HashParameter>
+          </ScriptEventOp>
+          <HintText>IB_BACK</HintText>
+          <HintVisible value="bool:false"/>
+          <Message>rage__fwuiInputMessageBack</Message>
+        </Item>
+        <Item type="uiScreenHotkeyBehavior">
+          <Name>ChangePage</Name>
+          <HintText>SM_CHANGE_TAB</HintText>
+          <HintVisible value="bool:false"/>
+          <Message>rage__fwuiInputMessageItemNavigatePage</Message>
+        </Item>
+        <Item type="rage__fwuiNarrationSourceOnFocusBehavior">
+          <FocusSources>
+            <Item type="rage__fwuiNarrationSourceUIObject">
+              <Context>
+                <PathType>PATH_LOCAL</PathType>
+                <Path>GRD_HomeScreenContent.PRE_Hint_Widget.PAN_Container.STACK_Content.GRD_Top_Content.TXT_Title</Path>
+              </Context>
+            </Item>
+          </FocusSources>
+        </Item>
+      </Behaviors>
+    </BehaviorSet>
+    <BindingSet>
+      <LinkRequests>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.suggestions.Enabled</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._enableInputs</Path>
+          </BindingSetup>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.suggestions.HintVisible</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._enableInputs</Path>
+          </BindingSetup>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.select.Enabled</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._enableInputs</Path>
+          </BindingSetup>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.select.Enabled</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._enableSelectPrompt</Path>
+          </BindingSetup>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.select.HintVisible</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._enableInputs</Path>
+          </BindingSetup>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.back.Enabled</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._enableInputs</Path>
+          </BindingSetup>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.back.Enabled</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._enableBackPrompt</Path>
+          </BindingSetup>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.back.HintVisible</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._enableInputs</Path>
+          </BindingSetup>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.back.HintText</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._backPromptLabel</Path>
+          </BindingSetup>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.ChangePage.HintVisible</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._tabCount</Path>
+          </BindingSetup>
+          <Converter type="rage__fwuiBoolValueConversion">
+            <TargetValue type="rage__fwuiValueInt">
+              <value value="int:1"/>
+            </TargetValue>
+            <Operator>GREATER</Operator>
+          </Converter>
+        </Item>
+        <Item>
+          <MemberPath>
+            <PathType>PATH_LOCAL</PathType>
+            <Path>BehaviorSet.Behaviors.ChangePage.Enabled</Path>
+          </MemberPath>
+          <BindingSetup>
+            <PathType>PATH_ABSOLUTE</PathType>
+            <Path>UiHomeScreenApp._tabCount</Path>
+          </BindingSetup>
+          <Converter type="rage__fwuiBoolValueConversion">
+            <TargetValue type="rage__fwuiValueInt">
+              <value value="int:1"/>
+            </TargetValue>
+            <Operator>GREATER</Operator>
+          </Converter>
+        </Item>
+      </LinkRequests>
+    </BindingSet>
+    <Name>SCRN_HomeScreen</Name>
+    <Children>
+      <Item type="rage__fwuiTabHeaderControl">
+        <LayoutParams>
+          <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+          <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+          <horizontalAlignment>HALIGN_LEFT</horizontalAlignment>
+          <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+        </LayoutParams>
+        <BindingSet>
+          <LinkRequests>
+            <Item>
+              <MemberPath>
+                <PathType>PATH_LOCAL</PathType>
+                <Path>InitialTab</Path>
+              </MemberPath>
+              <BindingSetup>
+                <PathType>PATH_ABSOLUTE</PathType>
+                <Path>UiHomeScreenApp._currentTab</Path>
+              </BindingSetup>
+            </Item>
+          </LinkRequests>
+        </BindingSet>
+        <Name>COR_TabHeaderControl</Name>
+        <Children>
+          <Item type="rage__fwuiScrollViewer">
+            <LayoutParams>
+              <maxWidth value="float:1816.0"/>
+              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+              <horizontalAlignment>HALIGN_LEFT</horizontalAlignment>
+              <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+            </LayoutParams>
+            <SpecializedLayoutParams type="rage__ScrollViewerParams">
+              <scrollVertically value="bool:false"/>
+            </SpecializedLayoutParams>
+            <DependencyLayoutParams type="rage__GridChildParams">
+              <column value="int:2"/>
+            </DependencyLayoutParams>
+            <Name>SV_TabGroupWrapper</Name>
+            <Children>
+              <Item type="rage__fwuiStackPanel">
+                <LayoutParams>
+                  <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                  <horizontalAlignment>HALIGN_LEFT</horizontalAlignment>
+                  <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+                </LayoutParams>
+                <BehaviorSet>
+                  <Behaviors>
+                    <Item type="rage__fwuiDisplayObjectBehavior">
+                      <SymbolName>flash.display.Sprite</SymbolName>
+                    </Item>
+                  </Behaviors>
+                </BehaviorSet>
+                <SpecializedLayoutParams type="rage__StackPanelParams">
+                  <orientation>PANEL_ORIENT_HORIZONTAL</orientation>
+                </SpecializedLayoutParams>
+                <Name>STACK_TabGroups</Name>
+              </Item>
+            </Children>
+            <EnableMasking value="bool:false"/>
+          </Item>
+        </Children>
+        <TabSelection>
+          <ScriptEventOp type="rage__fwuiScreenInputScriptEventOperation">
+            <EventChannel>CELLPHONE</EventChannel>
+          </ScriptEventOp>
+          <Message>rage__fwuiInputMessageItemNavigatePage</Message>
+        </TabSelection>
+        <TabItemContainerPath>
+          <Path>SV_TabGroupWrapper.STACK_TabGroups</Path>
+        </TabItemContainerPath>
+        <ScrollViewerPath>
+          <Path>SV_TabGroupWrapper</Path>
+        </ScrollViewerPath>
+        <TabControlPath>
+          <Path>^.COR_TabControl</Path>
+        </TabControlPath>
+      </Item>
+      <Item type="rage__fwuiTabControl">
+        <LayoutParams>
+          <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+          <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+          <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+          <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+        </LayoutParams>
+        <Name>COR_TabControl</Name>
+        <TabContentContainerPath>
+          <Path>^.GRD_HomeScreenContent.PAN_PageList.STACK_Pip_List</Path>
+        </TabContentContainerPath>
+      </Item>
+      <Item type="rage__fwuiGrid">
+        <LayoutParams>
+          <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+          <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+          <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+          <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+        </LayoutParams>
+        <BehaviorSet>
+          <Behaviors>
+            <Item type="uiScreenNavigationBehavior">
+              <Name>navigable</Name>
+              <NavData>
+                <Flags>NAV_FLAGS_RESTORE_FOCUS_ON_NAVIGABLE_NAV</Flags>
+              </NavData>
+            </Item>
+            <Item type="uiSetFocusOnNavigableBehavior">
+              <Name>setFocus</Name>
+            </Item>
+          </Behaviors>
+        </BehaviorSet>
+        <BindingSet>
+          <LinkRequests>
+            <Item>
+              <MemberPath>
+                <PathType>PATH_LOCAL</PathType>
+                <Path>BehaviorSet.Behaviors.setFocus.FocusIndex</Path>
+              </MemberPath>
+              <BindingSetup>
+                <PathType>PATH_ABSOLUTE</PathType>
+                <Path>UiHomeScreenApp._focusedIndex</Path>
+              </BindingSetup>
+            </Item>
+          </LinkRequests>
+        </BindingSet>
+        <SpecializedLayoutParams type="rage__GridParams">
+          <columns>
+            <Item>
+              <size value="float:32.0"/>
+              <type>SIZING_TYPE_PIXEL</type>
+            </Item>
+            <Item/>
+            <Item>
+              <size value="float:32.0"/>
+              <type>SIZING_TYPE_PIXEL</type>
+            </Item>
+          </columns>
+          <rows>
+            <Item>
+              <type>SIZING_TYPE_AUTO</type>
+            </Item>
+            <Item>
+              <size value="float:32.0"/>
+              <type>SIZING_TYPE_PIXEL</type>
+            </Item>
+            <Item>
+              <type>SIZING_TYPE_AUTO</type>
+            </Item>
+            <Item>
+              <size value="float:84.0"/>
+              <type>SIZING_TYPE_PIXEL</type>
+            </Item>
+            <Item>
+              <type>SIZING_TYPE_AUTO</type>
+            </Item>
+            <Item/>
+            <Item>
+              <type>SIZING_TYPE_AUTO</type>
+            </Item>
+            <Item>
+              <size value="float:64.0"/>
+              <type>SIZING_TYPE_PIXEL</type>
+            </Item>
+            <Item>
+              <size value="float:32.0"/>
+              <type>SIZING_TYPE_PIXEL</type>
+            </Item>
+            <Item>
+              <size value="float:64.0"/>
+              <type>SIZING_TYPE_PIXEL</type>
+            </Item>
+          </rows>
+        </SpecializedLayoutParams>
+        <Name>GRD_HomeScreenContent</Name>
+        <Children>
+          <Item type="UIRectangle">
+            <LayoutParams>
+              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+              <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+              <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+            </LayoutParams>
+            <DependencyLayoutParams type="rage__GridChildParams">
+              <rowSpan value="int:10"/>
+              <columnSpan value="int:3"/>
+              <ChildSpanFlags>ROWS_TYPE_DIFFER COLUMNS_TYPE_DIFFER</ChildSpanFlags>
+            </DependencyLayoutParams>
+            <Name>RECT_HomeScreenBG</Name>
+            <Color>COLOR_PHONE_BACKGROUND_DEFAULT</Color>
+          </Item>
+          <Item type="UIImage">
+            <LayoutParams>
+              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+              <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+              <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+            </LayoutParams>
+            <BindingSet>
+              <LinkRequests>
+                <Item>
+                  <MemberPath>
+                    <PathType>PATH_LOCAL</PathType>
+                    <Path>TiledTextureId</Path>
+                  </MemberPath>
+                  <BindingSetup>
+                    <PathType>PATH_ABSOLUTE</PathType>
+                    <Path>UiHomeScreenApp._wallpaperTiledTextureId</Path>
+                  </BindingSetup>
+                </Item>
+              </LinkRequests>
+            </BindingSet>
+            <SpecializedLayoutParams type="rage__fwuiStretchParams">
+              <Stretch>FILL</Stretch>
+            </SpecializedLayoutParams>
+            <DependencyLayoutParams type="rage__GridChildParams">
+              <rowSpan value="int:10"/>
+              <columnSpan value="int:3"/>
+              <ChildSpanFlags>ROWS_TYPE_DIFFER COLUMNS_TYPE_DIFFER</ChildSpanFlags>
+            </DependencyLayoutParams>
+            <Name>IMG_Wallpaper</Name>
+          </Item>
+          <Item type="rage__fwuiGrid">
+            <LayoutParams>
+              <minHeight value="float:128.0"/>
+              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+              <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+              <verticalAlignment>VALIGN_TOP</verticalAlignment>
+            </LayoutParams>
+            <BehaviorSet>
+              <Behaviors>
+                <Item type="rage__fwuiBindingContextBehavior">
+                  <Context>
+                    <PathType>PATH_ABSOLUTE</PathType>
+                    <Path>
+                      <pathElements>
+                        <Item>UiHomeScreenApp</Item>
+                        <Item>_hintWidget</Item>
+                      </pathElements>
+                    </Path>
+                  </Context>
+                </Item>
+              </Behaviors>
+            </BehaviorSet>
+            <SpecializedLayoutParams type="rage__GridParams">
+              <columns>
+                <Item>
+                  <size value="float:32.0"/>
+                  <type>SIZING_TYPE_PIXEL</type>
+                </Item>
+                <Item/>
+                <Item>
+                  <size value="float:8.0"/>
+                  <type>SIZING_TYPE_PIXEL</type>
+                </Item>
+                <Item>
+                  <type>SIZING_TYPE_AUTO</type>
+                </Item>
+                <Item>
+                  <size value="float:8.0"/>
+                  <type>SIZING_TYPE_PIXEL</type>
+                </Item>
+                <Item>
+                  <type>SIZING_TYPE_AUTO</type>
+                </Item>
+                <Item>
+                  <size value="float:32.0"/>
+                  <type>SIZING_TYPE_PIXEL</type>
+                </Item>
+              </columns>
+              <rows>
+                <Item>
+                  <size value="float:32.0"/>
+                  <type>SIZING_TYPE_PIXEL</type>
+                </Item>
+                <Item/>
+                <Item>
+                  <size value="float:32.0"/>
+                  <type>SIZING_TYPE_PIXEL</type>
+                </Item>
+              </rows>
+            </SpecializedLayoutParams>
+            <DependencyLayoutParams type="rage__GridChildParams">
+              <columnSpan value="int:3"/>
+              <ChildSpanFlags>COLUMNS_TYPE_DIFFER</ChildSpanFlags>
+            </DependencyLayoutParams>
+            <Name>PRE_Status_Indicator</Name>
+            <Children>
+              <Item type="rage__fwuiStackPanel">
+                <LayoutParams>
+                  <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                  <horizontalAlignment>HALIGN_LEFT</horizontalAlignment>
+                  <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                </LayoutParams>
+                <SpecializedLayoutParams type="rage__StackPanelParams">
+                  <orientation>PANEL_ORIENT_HORIZONTAL</orientation>
+                </SpecializedLayoutParams>
+                <DependencyLayoutParams type="rage__GridChildParams">
+                  <row value="int:1"/>
+                  <column value="int:1"/>
+                </DependencyLayoutParams>
+                <Name>PREFAB_Clock</Name>
+                <Children>
+                  <Item type="UIText">
+                    <LayoutParams>
+                      <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                      <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                      <horizontalAlignment>HALIGN_CENTER</horizontalAlignment>
+                      <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                    </LayoutParams>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>RawText</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>DateAndTime.GameTimer.TimeInMinutes</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiTimeOfDayStringValueConversion"/>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Style>PHONE_CLOCK_SMALL</Style>
+                    <Name>TXT_Time</Name>
+                  </Item>
+                </Children>
+              </Item>
+              <Item type="UIImage">
+                <LayoutParams>
+                  <width value="float:64.0"/>
+                  <height value="float:64.0"/>
+                  <widthContentMode>CONTENT_MODE_RAW</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_RAW</heightContentMode>
+                  <horizontalAlignment>HALIGN_RIGHT</horizontalAlignment>
+                  <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                </LayoutParams>
+                <BindingSet>
+                  <LinkRequests>
+                    <Item>
+                      <MemberPath>
+                        <PathType>PATH_LOCAL</PathType>
+                        <Path>Visible</Path>
+                      </MemberPath>
+                      <BindingSetup>
+                        <PathType>PATH_ABSOLUTE</PathType>
+                        <Path>UiHomeScreenApp._headphonesBadgeVisible</Path>
+                      </BindingSetup>
+                    </Item>
+                  </LinkRequests>
+                </BindingSet>
+                <DependencyLayoutParams type="rage__GridChildParams">
+                  <row value="int:1"/>
+                  <column value="int:1"/>
+                </DependencyLayoutParams>
+                <Name>IMG_Headphones_Icon</Name>
+                <TiledTextureId>NOTIFICATION_HEADPHONES</TiledTextureId>
+              </Item>
+              <Item type="UIImage">
+                <LayoutParams>
+                  <width value="float:70.0"/>
+                  <height value="float:56.0"/>
+                  <widthContentMode>CONTENT_MODE_RAW</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_RAW</heightContentMode>
+                  <horizontalAlignment>HALIGN_RIGHT</horizontalAlignment>
+                  <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                </LayoutParams>
+                <BindingSet>
+                  <LinkRequests>
+                    <Item>
+                      <MemberPath>
+                        <PathType>PATH_LOCAL</PathType>
+                        <Path>TiledTextureId</Path>
+                      </MemberPath>
+                      <BindingSetup>
+                        <PathType>PATH_ABSOLUTE</PathType>
+                        <Path>UiHomeScreenApp._weatherIconTiledTextureId</Path>
+                      </BindingSetup>
+                    </Item>
+                  </LinkRequests>
+                </BindingSet>
+                <SpecializedLayoutParams type="rage__fwuiStretchParams">
+                  <Stretch>FILL</Stretch>
+                </SpecializedLayoutParams>
+                <DependencyLayoutParams type="rage__GridChildParams">
+                  <row value="int:1"/>
+                  <column value="int:3"/>
+                </DependencyLayoutParams>
+                <Name>IMG_Weather_Icon</Name>
+              </Item>
+              <Item type="rage__fwuiStackPanel">
+                <LayoutParams>
+                  <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                  <horizontalAlignment>HALIGN_RIGHT</horizontalAlignment>
+                  <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                </LayoutParams>
+                <SpecializedLayoutParams type="rage__StackPanelParams">
+                  <orientation>PANEL_ORIENT_HORIZONTAL</orientation>
+                </SpecializedLayoutParams>
+                <DependencyLayoutParams type="rage__GridChildParams">
+                  <row value="int:1"/>
+                  <column value="int:5"/>
+                </DependencyLayoutParams>
+                <Name>PAN_Temperature</Name>
+                <Children>
+                  <Item type="UIText">
+                    <LayoutParams>
+                      <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                      <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                      <horizontalAlignment>HALIGN_RIGHT</horizontalAlignment>
+                      <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                    </LayoutParams>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>RawText</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._temperatureText</Path>
+                          </BindingSetup>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Style>STATUS_INDICATOR_TEMPERATURE</Style>
+                    <Name>TXT_Temperature_Text</Name>
+                  </Item>
+                  <Item type="UIText">
+                    <LayoutParams>
+                      <leftMargin value="float:-8.0"/>
+                      <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                      <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                      <horizontalAlignment>HALIGN_RIGHT</horizontalAlignment>
+                      <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                    </LayoutParams>
+                    <Style>STATUS_INDICATOR_TEMPERATURE</Style>
+                    <Name>TXT_Temperature_Format</Name>
+                    <Text>WTHR_APP_TMPTR_SYMBL</Text>
+                  </Item>
+                </Children>
+              </Item>
+            </Children>
+          </Item>
+          <Item type="rage__fwuiPanel">
+            <LayoutParams>
+              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+              <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+              <verticalAlignment>VALIGN_TOP</verticalAlignment>
+            </LayoutParams>
+            <BehaviorSet>
+              <Behaviors>
+                <Item type="uiScreenNavigationBehavior">
+                  <Name>navigable</Name>
+                </Item>
+              </Behaviors>
+            </BehaviorSet>
+            <BindingSet>
+              <LinkRequests>
+                <Item>
+                  <MemberPath>
+                    <PathType>PATH_LOCAL</PathType>
+                    <Path>Visible</Path>
+                  </MemberPath>
+                  <BindingSetup>
+                    <PathType>PATH_ABSOLUTE</PathType>
+                    <Path>UiHomeScreenApp._widgetVisible</Path>
+                  </BindingSetup>
+                </Item>
+              </LinkRequests>
+            </BindingSet>
+            <DependencyLayoutParams type="rage__GridChildParams">
+              <row value="int:2"/>
+              <column value="int:1"/>
+            </DependencyLayoutParams>
+            <Name>PAN_Widget_Container</Name>
+            <Children>
+              <Item type="rage__fwuiPanel">
+                <LayoutParams>
+                  <leftMargin value="float:16.0"/>
+                  <rightMargin value="float:16.0"/>
+                  <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                  <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                  <verticalAlignment>VALIGN_TOP</verticalAlignment>
+                </LayoutParams>
+                <BehaviorSet>
+                  <Behaviors>
+                    <Item type="uiScreenFocusableBehavior">
+                      <Name>focusable</Name>
+                    </Item>
+                    <Item type="uiFocusedScriptEventBehavior">
+                      <Name>focus</Name>
+                      <EventChannel>CELLPHONE</EventChannel>
+                    </Item>
+                    <Item type="uiScreenSelectableBehavior">
+                      <Name>selectable</Name>
+                      <Flags>OP_TRIGGER_FLAGS_ON_SELECT</Flags>
+                      <ScriptEventOp>
+                        <EventChannel>CELLPHONE</EventChannel>
+                        <HashParameter>SELECT_WIDGET</HashParameter>
+                      </ScriptEventOp>
+                      <HintText>IB_SELECT</HintText>
+                      <Message>rage__fwuiInputMessageAccept</Message>
+                    </Item>
+                    <Item type="rage__fwuiNarrationSourceOnFocusBehavior">
+                      <FocusSources>
+                        <Item type="rage__fwuiConditionalNarrationSource">
+                          <Condition type="rage__fwuiConditionCheckDataBool">
+                            <Path>
+                              <pathElements>
+                                <Item>UiHomeScreenApp</Item>
+                                <Item>_enableInputs</Item>
+                              </pathElements>
+                            </Path>
+                          </Condition>
+                          <OnTrue type="rage__fwuiAggregateNarrationSource">
+                            <Sources>
+                              <Item type="rage__fwuiNarrationSourceUIObject">
+                                <Context>
+                                  <PathType>PATH_LOCAL</PathType>
+                                  <Path>PAN_Container.STACK_Content.GRD_Top_Content.TXT_Title</Path>
+                                </Context>
+                              </Item>
+                              <Item type="rage__fwuiNarrationSourceUIObject">
+                                <Context>
+                                  <PathType>PATH_LOCAL</PathType>
+                                  <Path>PAN_Container.STACK_Content.TXT_Suggestions</Path>
+                                </Context>
+                              </Item>
+                            </Sources>
+                          </OnTrue>
+                        </Item>
+                      </FocusSources>
+                    </Item>
+                    <Item type="rage__fwuiBindingContextBehavior">
+                      <Context>
+                        <PathType>PATH_ABSOLUTE</PathType>
+                        <Path>
+                          <pathElements>
+                            <Item>UiHomeScreenApp</Item>
+                            <Item>_hintWidget</Item>
+                          </pathElements>
+                        </Path>
+                      </Context>
+                    </Item>
+                  </Behaviors>
+                </BehaviorSet>
+                <BindingSet>
+                  <LinkRequests>
+                    <Item>
+                      <MemberPath>
+                        <PathType>PATH_LOCAL</PathType>
+                        <Path>BehaviorSet.Behaviors.selectable.Enabled</Path>
+                      </MemberPath>
+                      <BindingSetup>
+                        <PathType>PATH_ABSOLUTE</PathType>
+                        <Path>UiHomeScreenApp._enableInputs</Path>
+                      </BindingSetup>
+                    </Item>
+                    <Item>
+                      <MemberPath>
+                        <PathType>PATH_LOCAL</PathType>
+                        <Path>BehaviorSet.Behaviors.selectable.HintVisible</Path>
+                      </MemberPath>
+                      <BindingSetup>
+                        <PathType>PATH_ABSOLUTE</PathType>
+                        <Path>UiHomeScreenApp._enableInputs</Path>
+                      </BindingSetup>
+                    </Item>
+                  </LinkRequests>
+                </BindingSet>
+                <Name>PRE_Hint_Widget</Name>
+                <Children>
+                  <Item type="UIRectangle">
+                    <LayoutParams>
+                      <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                      <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                      <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                      <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+                    </LayoutParams>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>^.^.BehaviorSet.Behaviors.focusable.Focused</Path>
+                          </BindingSetup>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Style>WIDGET_FOCUS_ADORNMENT</Style>
+                    <Name>RECT_Focus_Adornment</Name>
+                  </Item>
+                  <Item type="rage__fwuiPanel">
+                    <LayoutParams>
+                      <leftMargin value="float:8.0"/>
+                      <topMargin value="float:8.0"/>
+                      <rightMargin value="float:8.0"/>
+                      <bottomMargin value="float:8.0"/>
+                      <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                      <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                      <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                      <verticalAlignment>VALIGN_TOP</verticalAlignment>
+                    </LayoutParams>
+                    <Name>PAN_Container</Name>
+                    <Children>
+                      <Item type="UIRectangle">
+                        <LayoutParams>
+                          <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                          <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                          <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                          <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+                        </LayoutParams>
+                        <Style>WIDGET_BACKGROUND</Style>
+                        <Name>RECT_Background</Name>
+                      </Item>
+                      <Item type="rage__fwuiStackPanel">
+                        <LayoutParams>
+                          <leftMargin value="float:32.0"/>
+                          <topMargin value="float:32.0"/>
+                          <rightMargin value="float:32.0"/>
+                          <bottomMargin value="float:48.0"/>
+                          <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                          <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                          <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                          <verticalAlignment>VALIGN_TOP</verticalAlignment>
+                        </LayoutParams>
+                        <SpecializedLayoutParams type="rage__StackPanelParams">
+                          <padding value="float:16.0"/>
+                        </SpecializedLayoutParams>
+                        <Name>STACK_Content</Name>
+                        <Children>
+                          <Item type="rage__fwuiGrid">
+                            <LayoutParams>
+                              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                              <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                              <verticalAlignment>VALIGN_TOP</verticalAlignment>
+                            </LayoutParams>
+                            <SpecializedLayoutParams type="rage__GridParams">
+                              <columns>
+                                <Item>
+                                  <type>SIZING_TYPE_AUTO</type>
+                                </Item>
+                                <Item>
+                                  <size value="float:32.0"/>
+                                  <type>SIZING_TYPE_PIXEL</type>
+                                </Item>
+                                <Item/>
+                              </columns>
+                              <rows>
+                                <Item/>
+                              </rows>
+                            </SpecializedLayoutParams>
+                            <Name>GRD_Top_Content</Name>
+                            <Children>
+                              <Item type="UIImage">
+                                <LayoutParams>
+                                  <width value="float:64.0"/>
+                                  <height value="float:64.0"/>
+                                  <widthContentMode>CONTENT_MODE_RAW</widthContentMode>
+                                  <heightContentMode>CONTENT_MODE_RAW</heightContentMode>
+                                  <horizontalAlignment>HALIGN_LEFT</horizontalAlignment>
+                                  <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                                </LayoutParams>
+                                <SpecializedLayoutParams type="rage__fwuiStretchParams">
+                                  <Stretch>FILL</Stretch>
+                                </SpecializedLayoutParams>
+                                <DependencyLayoutParams type="rage__GridChildParams"/>
+                                <Name>IMG_PIP_AI_Icon</Name>
+                                <TiledTextureId>APP_ICON_AI_ASSISTANT_SMALL</TiledTextureId>
+                              </Item>
+                              <Item type="UIText">
+                                <LayoutParams>
+                                  <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                                  <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                                  <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                                  <verticalAlignment>VALIGN_TOP</verticalAlignment>
+                                </LayoutParams>
+                                <BindingSet>
+                                  <LinkRequests>
+                                    <Item>
+                                      <MemberPath>
+                                        <PathType>PATH_LOCAL</PathType>
+                                        <Path>Text</Path>
+                                      </MemberPath>
+                                      <BindingSetup>
+                                        <Path>_widgetHeaderText</Path>
+                                      </BindingSetup>
+                                      <LinkAttributes>OPTIONAL_LINK</LinkAttributes>
+                                    </Item>
+                                    <Item>
+                                      <MemberPath>
+                                        <PathType>PATH_LOCAL</PathType>
+                                        <Path>RawText</Path>
+                                      </MemberPath>
+                                      <BindingSetup>
+                                        <Path>_widgetHeaderRawText</Path>
+                                      </BindingSetup>
+                                      <LinkAttributes>OPTIONAL_LINK</LinkAttributes>
+                                    </Item>
+                                  </LinkRequests>
+                                </BindingSet>
+                                <DependencyLayoutParams type="rage__GridChildParams">
+                                  <column value="int:2"/>
+                                </DependencyLayoutParams>
+                                <Style>WIDGET_HEADER_TEXT</Style>
+                                <Name>TXT_Title</Name>
+                              </Item>
+                            </Children>
+                          </Item>
+                          <Item type="UIText">
+                            <LayoutParams>
+                              <topMargin value="float:-8.0"/>
+                              <bottomMargin value="float:-8.0"/>
+                              <maxWidth value="float:720.0"/>
+                              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                              <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                              <verticalAlignment>VALIGN_TOP</verticalAlignment>
+                            </LayoutParams>
+                            <BindingSet>
+                              <LinkRequests>
+                                <Item>
+                                  <MemberPath>
+                                    <PathType>PATH_LOCAL</PathType>
+                                    <Path>Text</Path>
+                                  </MemberPath>
+                                  <BindingSetup>
+                                    <Path>_widgetSubheaderText</Path>
+                                  </BindingSetup>
+                                </Item>
+                                <Item>
+                                  <MemberPath>
+                                    <PathType>PATH_LOCAL</PathType>
+                                    <Path>RawText</Path>
+                                  </MemberPath>
+                                  <BindingSetup>
+                                    <Path>_widgetSubheaderRawText</Path>
+                                  </BindingSetup>
+                                </Item>
+                              </LinkRequests>
+                            </BindingSet>
+                            <Style>WIDGET_SUBHEADER_TEXT</Style>
+                            <Name>TXT_Suggestions</Name>
+                          </Item>
+                        </Children>
+                      </Item>
+                    </Children>
+                  </Item>
+                </Children>
+              </Item>
+            </Children>
+          </Item>
+          <Item type="rage__fwuiWrapPanel">
+            <LayoutParams>
+              <leftMargin value="float:64.0"/>
+              <rightMargin value="float:64.0"/>
+              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+              <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+              <verticalAlignment>VALIGN_TOP</verticalAlignment>
+            </LayoutParams>
+            <BehaviorSet>
+              <Behaviors>
+                <Item type="uiScreenNavigationBehavior">
+                  <Name>navigable</Name>
+                </Item>
+              </Behaviors>
+            </BehaviorSet>
+            <BindingSet>
+              <LinkRequests>
+                <Item>
+                  <MemberPath>
+                    <PathType>PATH_LOCAL</PathType>
+                    <Path>Children</Path>
+                  </MemberPath>
+                  <BindingSetup>
+                    <PathType>PATH_ABSOLUTE</PathType>
+                    <Path>UiHomeScreenApp._homeScreenDynamicAppList</Path>
+                  </BindingSetup>
+                  <Converter type="rage__fwuiUIItemCreatorConversion">
+                    <ItemCreator>
+                      <DefaultType>phone/app_homescreen/controls/app_tile</DefaultType>
+                    </ItemCreator>
+                  </Converter>
+                </Item>
+              </LinkRequests>
+            </BindingSet>
+            <SpecializedLayoutParams type="rage__WrapPanelParams">
+              <padding value="float:32.0"/>
+              <orientation>PANEL_ORIENT_HORIZONTAL</orientation>
+              <rounding value="int:0"/>
+            </SpecializedLayoutParams>
+            <DependencyLayoutParams type="rage__GridChildParams">
+              <row value="int:4"/>
+              <column value="int:1"/>
+            </DependencyLayoutParams>
+            <Name>WPAN_AppList</Name>
+          </Item>
+          <Item type="rage__fwuiPanel">
+            <LayoutParams>
+              <leftMargin value="float:64.0"/>
+              <rightMargin value="float:64.0"/>
+              <topMargin value="float:12.0"/>
+              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+              <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+              <verticalAlignment>VALIGN_TOP</verticalAlignment>
+            </LayoutParams>
+            <BehaviorSet>
+              <Behaviors>
+                <Item type="uiScreenNavigationBehavior">
+                  <Name>navigable</Name>
+                </Item>
+              </Behaviors>
+            </BehaviorSet>
+            <DependencyLayoutParams type="rage__GridChildParams">
+              <row value="int:5"/>
+              <column value="int:1"/>
+            </DependencyLayoutParams>
+            <Name>PAN_ViceMusic_Container</Name>
+            <Children>
+              <Item type="rage__fwuiPanel">
+                <LayoutParams>
+                  <width value="float:144.0"/>
+                  <height value="float:144.0"/>
+                  <widthContentMode>CONTENT_MODE_RAW</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_RAW</heightContentMode>
+                  <horizontalAlignment>HALIGN_CENTER</horizontalAlignment>
+                  <verticalAlignment>VALIGN_TOP</verticalAlignment>
+                </LayoutParams>
+                <BehaviorSet>
+                  <Behaviors>
+                    <Item type="uiScreenFocusableBehavior">
+                      <Name>focusable</Name>
+                    </Item>
+                    <Item type="uiFocusedScriptEventBehavior">
+                      <Name>focus</Name>
+                      <EventChannel>CELLPHONE</EventChannel>
+                    </Item>
+                    <Item type="uiFocusedScriptEventBehavior">
+                      <Name>focusMod</Name>
+                      <EventChannel>ARCADE_GAME</EventChannel>
+                      <HashParameter>VICE_MUSIC_FOCUS</HashParameter>
+                      <NotifyFocusOnBindingMemberUpdate value="bool:true"/>
+                    </Item>
+                    <Item type="uiScreenSelectableBehavior">
+                      <Name>selectable</Name>
+                      <Flags>OP_TRIGGER_FLAGS_ON_SELECT</Flags>
+                      <ScriptEventOp>
+                        <EventChannel>ARCADE_GAME</EventChannel>
+                        <HashParameter>VICE_MUSIC_OPEN</HashParameter>
+                      </ScriptEventOp>
+                      <HintText>IB_SELECT</HintText>
+                      <Message>rage__fwuiInputMessageAccept</Message>
+                    </Item>
+                    <Item type="rage__fwuiDisplayObjectBehavior">
+                      <SymbolName>flash.display.Sprite</SymbolName>
+                    </Item>
+                  </Behaviors>
+                </BehaviorSet>
+                <Name>PAN_ViceMusicApp</Name>
+                <Children>
+                  <Item type="UICircle">
+                    <LayoutParams>
+                      <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                      <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                      <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                      <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+                    </LayoutParams>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>^.^.BehaviorSet.Behaviors.focusable.Focused</Path>
+                          </BindingSetup>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Style>APP_TILE_FOCUSED</Style>
+                    <Name>CIRC_ViceMusic_Highlight</Name>
+                  </Item>
+                  <Item type="rage__fwuiPanel">
+                    <LayoutParams>
+                      <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                      <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                      <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                      <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+                    </LayoutParams>
+                    <Name>PAN_ViceMusicIcon</Name>
+                    <Children>
+                      <Item type="UIImage">
+                        <LayoutParams>
+                          <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                          <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                          <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                          <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+                        </LayoutParams>
+                        <SpecializedLayoutParams type="rage__fwuiStretchParams"/>
+                        <Name>IMG_ViceMusic_DropShadow</Name>
+                        <TiledTextureId>APP_ICON_BACKGROUND_BLUR</TiledTextureId>
+                      </Item>
+                      <Item type="UICircle">
+                        <LayoutParams>
+                          <leftMargin value="float:8.0"/>
+                          <topMargin value="float:8.0"/>
+                          <rightMargin value="float:8.0"/>
+                          <bottomMargin value="float:8.0"/>
+                          <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                          <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                          <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                          <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+                        </LayoutParams>
+                        <Color>COLOR_PINK</Color>
+                        <Name>CIRC_ViceMusic_BG</Name>
+                      </Item>
+                      <Item type="UIImage">
+                        <LayoutParams>
+                          <leftMargin value="float:32.0"/>
+                          <topMargin value="float:32.0"/>
+                          <rightMargin value="float:32.0"/>
+                          <bottomMargin value="float:32.0"/>
+                          <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                          <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                          <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                          <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+                        </LayoutParams>
+                        <SpecializedLayoutParams type="rage__fwuiStretchParams"/>
+                        <Name>IMG_ViceMusic_Icon</Name>
+                        <TiledTextureId>NOTIFICATION_HEADPHONES</TiledTextureId>
+                      </Item>
+                    </Children>
+                  </Item>
+                </Children>
+              </Item>
+            </Children>
+          </Item>
+          <Item type="rage__fwuiGrid">
+            <LayoutParams>
+              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+              <horizontalAlignment>HALIGN_CENTER</horizontalAlignment>
+              <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+            </LayoutParams>
+            <BindingSet>
+              <LinkRequests>
+                <Item>
+                  <MemberPath>
+                    <PathType>PATH_LOCAL</PathType>
+                    <Path>Visible</Path>
+                  </MemberPath>
+                  <BindingSetup>
+                    <PathType>PATH_ABSOLUTE</PathType>
+                    <Path>UiHomeScreenApp._showAppName</Path>
+                  </BindingSetup>
+                </Item>
+              </LinkRequests>
+            </BindingSet>
+            <SpecializedLayoutParams type="rage__GridParams">
+              <columns>
+                <Item>
+                  <size value="float:32.0"/>
+                  <type>SIZING_TYPE_PIXEL</type>
+                </Item>
+                <Item>
+                  <type>SIZING_TYPE_AUTO</type>
+                </Item>
+                <Item>
+                  <size value="float:32.0"/>
+                  <type>SIZING_TYPE_PIXEL</type>
+                </Item>
+              </columns>
+              <rows>
+                <Item>
+                  <minSize value="float:96.0"/>
+                  <type>SIZING_TYPE_AUTO</type>
+                </Item>
+              </rows>
+            </SpecializedLayoutParams>
+            <DependencyLayoutParams type="rage__GridChildParams">
+              <row value="int:6"/>
+              <column value="int:1"/>
+            </DependencyLayoutParams>
+            <Name>GRD_AppName</Name>
+            <Children>
+              <Item type="UIRectangle">
+                <LayoutParams>
+                  <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                  <horizontalAlignment>HALIGN_STRETCH</horizontalAlignment>
+                  <verticalAlignment>VALIGN_STRETCH</verticalAlignment>
+                </LayoutParams>
+                <DependencyLayoutParams type="rage__GridChildParams">
+                  <columnSpan value="int:3"/>
+                </DependencyLayoutParams>
+                <Style>PHONE_APP_NAME_BACKGROUND_RADIUS</Style>
+                <Name>RECT_AppNameBG</Name>
+              </Item>
+              <Item type="UIText">
+                <LayoutParams>
+                  <maxWidth value="float:664.0"/>
+                  <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                  <horizontalAlignment>HALIGN_CENTER</horizontalAlignment>
+                  <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                </LayoutParams>
+                <BehaviorSet>
+                  <Behaviors>
+                    <Item type="uiTextAutoscrollBehavior">
+                      <Name>marquee</Name>
+                      <InitialWaitTime>MARQUEE_INITIAL_WAIT_TIME</InitialWaitTime>
+                      <ReverseWaitTime>MARQUEE_REVERSE_WAIT_TIME</ReverseWaitTime>
+                      <AccelerationTime>MARQUEE_ACCELERATION_TIME</AccelerationTime>
+                      <DecelerationTime>MARQUEE_DECELERATION_TIME</DecelerationTime>
+                    </Item>
+                  </Behaviors>
+                </BehaviorSet>
+                <BindingSet>
+                  <LinkRequests>
+                    <Item>
+                      <MemberPath>
+                        <PathType>PATH_LOCAL</PathType>
+                        <Path>Text</Path>
+                      </MemberPath>
+                      <BindingSetup>
+                        <PathType>PATH_ABSOLUTE</PathType>
+                        <Path>UiHomeScreenApp._appHomeScreenFocusedAppLabel</Path>
+                      </BindingSetup>
+                    </Item>
+                  </LinkRequests>
+                </BindingSet>
+                <DependencyLayoutParams type="rage__GridChildParams">
+                  <column value="int:1"/>
+                </DependencyLayoutParams>
+                <Style>PHONE_APP_NAME</Style>
+                <Name>TXT_AppName</Name>
+                <TruncationType>NONE</TruncationType>
+              </Item>
+            </Children>
+          </Item>
+          <Item type="rage__fwuiStackPanel">
+            <LayoutParams>
+              <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+              <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+              <horizontalAlignment>HALIGN_CENTER</horizontalAlignment>
+              <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+            </LayoutParams>
+            <BindingSet>
+              <LinkRequests>
+                <Item>
+                  <MemberPath>
+                    <PathType>PATH_LOCAL</PathType>
+                    <Path>Visible</Path>
+                  </MemberPath>
+                  <BindingSetup>
+                    <PathType>PATH_ABSOLUTE</PathType>
+                    <Path>UiHomeScreenApp._tabCount</Path>
+                  </BindingSetup>
+                  <Converter type="rage__fwuiBoolValueConversion">
+                    <TargetValue type="rage__fwuiValueInt">
+                      <value value="int:1"/>
+                    </TargetValue>
+                    <Operator>GREATER</Operator>
+                  </Converter>
+                </Item>
+              </LinkRequests>
+            </BindingSet>
+            <DependencyLayoutParams type="rage__GridChildParams">
+              <row value="int:8"/>
+              <column value="int:1"/>
+            </DependencyLayoutParams>
+            <Name>PAN_PageList</Name>
+            <Children>
+              <Item type="rage__fwuiStackPanel">
+                <LayoutParams>
+                  <widthContentMode>CONTENT_MODE_AUTO</widthContentMode>
+                  <heightContentMode>CONTENT_MODE_AUTO</heightContentMode>
+                  <horizontalAlignment>HALIGN_LEFT</horizontalAlignment>
+                  <verticalAlignment>VALIGN_CENTER</verticalAlignment>
+                </LayoutParams>
+                <SpecializedLayoutParams type="rage__StackPanelParams">
+                  <orientation>PANEL_ORIENT_HORIZONTAL</orientation>
+                </SpecializedLayoutParams>
+                <Style>PHONE_APP_PAGINATION_INDICATOR_PADDING</Style>
+                <Name>STACK_Pip_List</Name>
+                <Children>
+                  <Item type="UICircle">
+                    <BehaviorSet>
+                      <Behaviors>
+                        <Item type="uiTabIndicatorBehavior"/>
+                        <Item type="uiBehaviorStyledStateLocal">
+                          <Name>StyledState</Name>
+                          <StyleConversion>
+                            <SourceID>phone_home+pagination_pips_style_conversion</SourceID>
+                          </StyleConversion>
+                        </Item>
+                      </Behaviors>
+                    </BehaviorSet>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._tabCount</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt"/>
+                            <Operator>GREATER</Operator>
+                          </Converter>
+                        </Item>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Enabled</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._currentTab</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:1"/>
+                            </TargetValue>
+                          </Converter>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Name>PRE_Pip1</Name>
+                  </Item>
+                  <Item type="UICircle">
+                    <BehaviorSet>
+                      <Behaviors>
+                        <Item type="uiTabIndicatorBehavior"/>
+                        <Item type="uiBehaviorStyledStateLocal">
+                          <Name>StyledState</Name>
+                          <StyleConversion>
+                            <SourceID>phone_home+pagination_pips_style_conversion</SourceID>
+                          </StyleConversion>
+                        </Item>
+                      </Behaviors>
+                    </BehaviorSet>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._tabCount</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:1"/>
+                            </TargetValue>
+                            <Operator>GREATER</Operator>
+                          </Converter>
+                        </Item>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Enabled</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._currentTab</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:2"/>
+                            </TargetValue>
+                          </Converter>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Name>PRE_Pip2</Name>
+                  </Item>
+                  <Item type="UICircle">
+                    <BehaviorSet>
+                      <Behaviors>
+                        <Item type="uiTabIndicatorBehavior"/>
+                        <Item type="uiBehaviorStyledStateLocal">
+                          <Name>StyledState</Name>
+                          <StyleConversion>
+                            <SourceID>phone_home+pagination_pips_style_conversion</SourceID>
+                          </StyleConversion>
+                        </Item>
+                      </Behaviors>
+                    </BehaviorSet>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._tabCount</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:2"/>
+                            </TargetValue>
+                            <Operator>GREATER</Operator>
+                          </Converter>
+                        </Item>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Enabled</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._currentTab</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:3"/>
+                            </TargetValue>
+                          </Converter>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Name>PRE_Pip3</Name>
+                  </Item>
+                  <Item type="UICircle">
+                    <BehaviorSet>
+                      <Behaviors>
+                        <Item type="uiTabIndicatorBehavior"/>
+                        <Item type="uiBehaviorStyledStateLocal">
+                          <Name>StyledState</Name>
+                          <StyleConversion>
+                            <SourceID>phone_home+pagination_pips_style_conversion</SourceID>
+                          </StyleConversion>
+                        </Item>
+                      </Behaviors>
+                    </BehaviorSet>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._tabCount</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:3"/>
+                            </TargetValue>
+                            <Operator>GREATER</Operator>
+                          </Converter>
+                        </Item>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Enabled</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._currentTab</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:4"/>
+                            </TargetValue>
+                          </Converter>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Name>PRE_Pip4</Name>
+                  </Item>
+                  <Item type="UICircle">
+                    <BehaviorSet>
+                      <Behaviors>
+                        <Item type="uiTabIndicatorBehavior"/>
+                        <Item type="uiBehaviorStyledStateLocal">
+                          <Name>StyledState</Name>
+                          <StyleConversion>
+                            <SourceID>phone_home+pagination_pips_style_conversion</SourceID>
+                          </StyleConversion>
+                        </Item>
+                      </Behaviors>
+                    </BehaviorSet>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._tabCount</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:4"/>
+                            </TargetValue>
+                            <Operator>GREATER</Operator>
+                          </Converter>
+                        </Item>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Enabled</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._currentTab</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:5"/>
+                            </TargetValue>
+                          </Converter>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Name>PRE_Pip5</Name>
+                  </Item>
+                  <Item type="UICircle">
+                    <BehaviorSet>
+                      <Behaviors>
+                        <Item type="uiTabIndicatorBehavior"/>
+                        <Item type="uiBehaviorStyledStateLocal">
+                          <Name>StyledState</Name>
+                          <StyleConversion>
+                            <SourceID>phone_home+pagination_pips_style_conversion</SourceID>
+                          </StyleConversion>
+                        </Item>
+                      </Behaviors>
+                    </BehaviorSet>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._tabCount</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:5"/>
+                            </TargetValue>
+                            <Operator>GREATER</Operator>
+                          </Converter>
+                        </Item>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Enabled</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._currentTab</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:6"/>
+                            </TargetValue>
+                          </Converter>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Name>PRE_Pip6</Name>
+                  </Item>
+                  <Item type="UICircle">
+                    <BehaviorSet>
+                      <Behaviors>
+                        <Item type="uiTabIndicatorBehavior"/>
+                        <Item type="uiBehaviorStyledStateLocal">
+                          <Name>StyledState</Name>
+                          <StyleConversion>
+                            <SourceID>phone_home+pagination_pips_style_conversion</SourceID>
+                          </StyleConversion>
+                        </Item>
+                      </Behaviors>
+                    </BehaviorSet>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._tabCount</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:6"/>
+                            </TargetValue>
+                            <Operator>GREATER</Operator>
+                          </Converter>
+                        </Item>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Enabled</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._currentTab</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:7"/>
+                            </TargetValue>
+                          </Converter>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Name>PRE_Pip7</Name>
+                  </Item>
+                  <Item type="UICircle">
+                    <BehaviorSet>
+                      <Behaviors>
+                        <Item type="uiTabIndicatorBehavior"/>
+                        <Item type="uiBehaviorStyledStateLocal">
+                          <Name>StyledState</Name>
+                          <StyleConversion>
+                            <SourceID>phone_home+pagination_pips_style_conversion</SourceID>
+                          </StyleConversion>
+                        </Item>
+                      </Behaviors>
+                    </BehaviorSet>
+                    <BindingSet>
+                      <LinkRequests>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Visible</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._tabCount</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:7"/>
+                            </TargetValue>
+                            <Operator>GREATER</Operator>
+                          </Converter>
+                        </Item>
+                        <Item>
+                          <MemberPath>
+                            <PathType>PATH_LOCAL</PathType>
+                            <Path>Enabled</Path>
+                          </MemberPath>
+                          <BindingSetup>
+                            <PathType>PATH_ABSOLUTE</PathType>
+                            <Path>UiHomeScreenApp._currentTab</Path>
+                          </BindingSetup>
+                          <Converter type="rage__fwuiBoolValueConversion">
+                            <TargetValue type="rage__fwuiValueInt">
+                              <value value="int:8"/>
+                            </TargetValue>
+                          </Converter>
+                        </Item>
+                      </LinkRequests>
+                    </BindingSet>
+                    <Name>PRE_Pip8</Name>
+                  </Item>
+                </Children>
+              </Item>
+            </Children>
+          </Item>
+        </Children>
+      </Item>
+    </Children>
+    <InputContextType>PHONE_HOME</InputContextType>
+    <Screen>
+      <ID>home_screen</ID>
+    </Screen>
+    <NarrateOnActivate type="rage__fwuiNarrationSourceCollection">
+      <Sources>
+        <Item type="rage__fwuiConditionalNarrationSource">
+          <Condition type="uiConditionOr">
+            <Conditions>
+              <Item type="uiConditionUIScriptContextLookup">
+                <Context>UI_CTX_PLAYER_IN_RESPAWN</Context>
+              </Item>
+              <Item type="uiConditionNot">
+                <Condition type="rage__fwuiConditionCheckDataBool">
+                  <Path>
+                    <pathElements>
+                      <Item>UiHomeScreenApp</Item>
+                      <Item>_enableInputs</Item>
+                    </pathElements>
+                  </Path>
+                </Condition>
+              </Item>
+            </Conditions>
+          </Condition>
+          <OnTrue type="rage__fwuiNarrationSourceUIObject"/>
+          <OnFalse type="rage__fwuiNarrationSourceUIObject">
+            <Context>
+              <PathType>PATH_LOCAL</PathType>
+              <Path>GRD_HomeScreenContent.PRE_Status_Indicator.PREFAB_Clock.TXT_Time</Path>
+            </Context>
+          </OnFalse>
+        </Item>
+      </Sources>
+    </NarrateOnActivate>
+  </UIScreen>
+</rbf>

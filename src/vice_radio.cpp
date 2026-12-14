@@ -262,26 +262,14 @@ void onKeyboard(DWORD key,
                 BOOL isUpNow) {
     if (isUpNow || wasDownBefore) return;
 
-    if (key == VK_F6) {
-        if (g_phoneAppOpen.load()) {
-            g_phoneAppOpen.store(false);
-        } else {
-            openPhoneApp();
-        }
-        return;
-    }
-
-    if (key == VK_F7) {
-        g_reqTogglePause.store(true);
-        return;
-    }
-
-    // Open when our native 3D phone tile (PAN_ViceMusicApp) is focused + A/Enter, or M/Y shortcut
+    // Opened strictly from the in-game phone icon (no external F6/F7 hotkeys)
     if (!g_phoneAppOpen.load()) {
-        if (g_nativePhoneOpen.load()) {
-            if (key == 'M' || key == VK_GAMEPAD_Y ||
-                (g_viceMusicFocused.load() && (key == VK_RETURN || key == VK_SPACE || key == VK_GAMEPAD_A))) {
+        if (g_nativePhoneOpen.load() && g_viceMusicFocused.load()) {
+            if (key == VK_RETURN || key == VK_SPACE || key == VK_GAMEPAD_A) {
                 g_reqOpenPhoneApp.store(true);
+            } else if (key == VK_UP || key == VK_GAMEPAD_DPAD_UP ||
+                       key == VK_ESCAPE || key == VK_BACK || key == VK_GAMEPAD_B) {
+                g_viceMusicFocused.store(false);
             }
         }
         return;
@@ -332,6 +320,7 @@ void onKeyboard(DWORD key,
             break;
 
         case 'P':
+        case VK_GAMEPAD_Y:
             g_reqTogglePause.store(true);
             break;
 
@@ -377,36 +366,61 @@ void onKeyboard(DWORD key,
 }
 
 void pollNativePhoneUiEvents(bool nativePhone) {
+    static bool s_loggedFocus = false;
     if (!nativePhone || g_phoneAppOpen.load()) {
         g_viceMusicFocused.store(false);
+        if (!nativePhone) {
+            s_loggedFocus = false;
+        }
         return;
     }
 
+    static const Hash kModChannel = static_cast<Hash>(vice_radio::joaat("ARCADE_GAME"));
     static const Hash kCellChannel = static_cast<Hash>(vice_radio::joaat("CELLPHONE"));
     static const uint32_t kFocusHash = vice_radio::joaat("VICE_MUSIC_FOCUS");
     static const uint32_t kOpenHash = vice_radio::joaat("VICE_MUSIC_OPEN");
 
-    if (UIEVENTS::EVENTS_UI_IS_PENDING(kCellChannel)) {
+    for (int iter = 0; iter < 8 && UIEVENTS::EVENTS_UI_IS_PENDING(kModChannel); ++iter) {
+        uint64_t evt[4]{};
+        if (!UIEVENTS::EVENTS_UI_PEEK_MESSAGE(kModChannel, reinterpret_cast<Any>(evt))) {
+            break;
+        }
+        const uint32_t* words = reinterpret_cast<const uint32_t*>(evt);
+        bool hasOpen = false;
+        bool hasFocus = false;
+        for (int i = 0; i < 8; ++i) {
+            if (words[i] == kOpenHash) hasOpen = true;
+            else if (words[i] == kFocusHash) hasFocus = true;
+        }
+        UIEVENTS::EVENTS_UI_POP_MESSAGE(kModChannel);
+
+        if (hasOpen) {
+            g_viceMusicFocused.store(false);
+            s_loggedFocus = false;
+            logLine("Vice Music: aberto pelo icone do celular!");
+            openPhoneApp();
+            return;
+        }
+        if (hasFocus) {
+            g_viceMusicFocused.store(true);
+            if (!s_loggedFocus) {
+                s_loggedFocus = true;
+                logLine("Vice Music: icone focado no celular");
+            }
+        }
+    }
+
+    // Passive peek on CELLPHONE (never pop stock events) to clear focus if user moves back to a stock app
+    if (g_viceMusicFocused.load() && UIEVENTS::EVENTS_UI_IS_PENDING(kCellChannel)) {
         uint64_t evt[4]{};
         if (UIEVENTS::EVENTS_UI_PEEK_MESSAGE(kCellChannel, reinterpret_cast<Any>(evt))) {
             const uint32_t* words = reinterpret_cast<const uint32_t*>(evt);
-            bool hasOpen = false;
-            bool hasFocus = false;
-            bool hasOtherParam = false;
-            for (int i = 0; i < 8; ++i) {
-                if (words[i] == kOpenHash) hasOpen = true;
-                else if (words[i] == kFocusHash) hasFocus = true;
-                else if (i >= 2 && words[i] > 0xFFFFu) hasOtherParam = true;
-            }
-            if (hasFocus) {
-                g_viceMusicFocused.store(true);
-            } else if (hasOtherParam) {
-                g_viceMusicFocused.store(false);
-            }
-            if (hasOpen) {
-                UIEVENTS::EVENTS_UI_POP_MESSAGE(kCellChannel);
-                logLine("Vice Music: aberto pelo icone interno do telefone!");
-                openPhoneApp();
+            for (int i = 2; i < 8; ++i) {
+                if (words[i] > 0xFFFFu && words[i] != kFocusHash && words[i] != kOpenHash) {
+                    g_viceMusicFocused.store(false);
+                    s_loggedFocus = false;
+                    break;
+                }
             }
         }
     }
@@ -441,10 +455,10 @@ void drawNowPlayingToast(float aspect) {
 }
 
 void drawSmartphoneApp(float aspect, const std::vector<std::string>& tracks, int playingIdx) {
-    const float px = 0.760f;
-    const float py = 0.295f;
-    const float pw = 0.215f;
-    const float ph = 0.645f;
+    const float px = 0.748f;
+    const float py = 0.275f;
+    const float pw = 0.224f;
+    const float ph = 0.665f;
 
     int tab = g_tab.load();
     uint32_t accent = (tab == TAB_SPOTIFY) ? 0x1DB954FF : 0xF24799FF;
@@ -588,7 +602,7 @@ void drawSmartphoneApp(float aspect, const std::vector<std::string>& tracks, int
     drawRect(px + 0.008f, footY - 0.004f, pw - 0.016f, 0.0015f, 0xFFFFFF22);
     drawText("[Enter] Tocar  [P] Pause  [X] Parar  [R] Atualiz.",
              px + pw * 0.5f, footY + 0.002f, 0.0118f, 0xC6D0E2EE, 1);
-    drawText("[<-/->] Aba  [+/-] Vol  [S] Aleat  [Esc/F6] Minimizar",
+    drawText("[<-/->] Aba  [+/-] Vol  [S] Aleat  [Esc/B] Voltar",
              px + pw * 0.5f, footY + 0.022f, 0.0118f, 0x99A4B8DD, 1);
 }
 
@@ -618,7 +632,7 @@ void scriptMain() {
     {
         char msg[192]{};
         std::snprintf(msg, sizeof(msg),
-                      "Vice Music carregado | [F6] App Celular | [F7] Play/Pause | MP3: %zu",
+                      "Vice Music pronto no celular! Abra o telefone e escolha o icone rosa (fones). | MP3: %zu",
                       g_mp3.trackCount());
         showNotification(msg);
     }
@@ -775,8 +789,8 @@ void scriptMain() {
         } else {
             if (nativePhone && g_viceMusicFocused.load()) {
                 // Clean native-style pill at bottom of phone when Vice Music icon is highlighted
-                drawRect(0.835f, 0.855f, 0.070f, 0.026f, 0x1A1E26E0);
-                drawText("Vice Music", 0.870f, 0.859f, 0.0135f, 0xFFFFFFFF, 1);
+                drawRect(0.822f, 0.855f, 0.088f, 0.028f, 0x1A1E26E0);
+                drawText("Vice Music", 0.866f, 0.860f, 0.0135f, 0xFFFFFFFF, 1);
             }
             drawNowPlayingToast(aspect);
         }

@@ -9,3 +9,5 @@ __pycache__/
 Thumbs.db
 phone_rpf_mod/src_xml/
 *.rpf
+!phone_rpf_mod/mod_files/**/
+!phone_rpf_mod/mod_files/**/*.xml

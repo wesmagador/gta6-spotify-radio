@@ -5,30 +5,29 @@ Plugin `.asi` (**ViceHook**) para **GTA VI (PC)** que adiciona o aplicativo **Vi
 ## Recursos Principais
 
 - **Zero alterações nos arquivos originais do jogo:** usa overlay virtual via **`vicerpf_mods.dll`** + **`mods\rpf\data.rpf`** (o `data.rpf` original na pasta do GTA VI fica 100% intacto!).
-- **Ícone nativo dentro do layout 3D do telefone:** injeta o ícone circular rosa com fone branco (**`Vice Music`**) direto na grade do celular do GTA VI (4ª fileira, ao lado de Configurações), usando a própria navegação e borda de foco nativa da Rockstar!
+- **Ícone nativo dentro do layout 3D do telefone:** injeta o ícone circular rosa com fone branco (**`Vice Music`**) direto na grade do celular do GTA VI (abaixo da 4ª fileira de apps), usando a própria navegação e borda de foco nativa da Rockstar!
 - **Player estilo smartphone (`Vice Music`):**
   - Mostra relógio ao vivo do jogo, aba **MP3 (Local)** e aba **SPOTIFY**.
   - Lista rolável para você escolher a música exata que quer ouvir.
-  - Quando você fecha/minimiza o celular (`Esc` / `Backspace` / `F6`), a música **continua tocando com o personagem**.
+  - Quando você fecha/minimiza o app (`Esc` / `Backspace` / `B` no controle), a música **continua tocando com o personagem**.
 - **Aba MP3 (`Vice Classics`):** lê **apenas arquivos `.mp3`** dentro da pasta `mods\musics\` (com tags ID3v1/ID3v2).
 - **Aba Spotify (`Vice Tops`):** integração **direta com o Spotify** (sem Spotify Desktop aberto), com opção **`premium`** (padrão) ou **`free`** no `ViceRadio.ini`.
 
 ## Controles
 
-- **Pelo celular do jogo:** abra o telefone do GTA VI, navegue até o ícone **rosa com fone de ouvido** (ao lado de Configurações) e aperte **Selecionar (`Enter` / `Espaço` / `A`)** — ou use **`M`** / **`Y`** / **`F6`**
-- **`F7`** — Play / Pause rápido a qualquer momento sem precisar abrir o celular
+- **Abertura exclusiva pelo celular do jogo:** abra o telefone do GTA VI, navegue para baixo abaixo da 4ª fileira de apps até o ícone **rosa com fone de ouvido (`Vice Music`)** e aperte **Selecionar (`Enter` / `Espaço` / `A`)** para abrir o aplicativo.
 - **Dentro do app (`Vice Music` aberto):**
   - `Setas Cima / Baixo` (ou D-Pad): navega na lista de músicas (`PageUp`/`PageDown` pula 5 linhas)
   - `Enter` / `Espaço` / `A` (controle): toca imediatamente a música selecionada
   - `Setas Esq / Dir` / `Tab` / `L1 / R1`: alterna entre **MP3 (Local)** e **SPOTIFY**
-  - `P`: pausar / retomar • `N` / `]`: próxima faixa • `B` / `[`: faixa anterior
+  - `P` / `Y` (controle): pausar / retomar • `N` / `]`: próxima faixa • `B` / `[`: faixa anterior
   - `+` / `-`: ajusta o volume (`0–100%`)
   - `S`: ativa/desativa ordem aleatória (`shuffle`)
   - `R`: reescaneia `mods\musics\` e recarrega playlist do Spotify
   - `X` / `Delete` / `X` (controle): parar reprodução
-  - `Esc` / `Backspace` / `F6` / `B` (controle): minimiza o celular (a música continua tocando com o personagem!)
+  - `Esc` / `Backspace` / `B` (controle): fecha/minimiza o app do celular (a música continua tocando com o personagem!)
 
-> Sem conflito com `F1` (`Reflex2`), `F3` / `F4` / `T` / `Y` chat (`ViMPPlus`), `F8` (`Coop4P`) ou `PageUp/PageDown` fora do app.
+> Sem conflito com `F1` (`Reflex2`), `F3` / `F4` / `T` / `Y` chat (`ViMPPlus`), `F6`, `F7`, `F8` (`Coop4P`) ou `PageUp/PageDown` fora do app.
 
 ## Configuração (`mods\ViceRadio.ini`)
 
