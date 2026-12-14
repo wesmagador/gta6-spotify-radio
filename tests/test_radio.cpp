@@ -150,11 +150,14 @@ int main() {
         false, true, {0, 0, 0}, {0, 15.0f, 0}, {0, 0, 1.5f}, 0.0f, 0.8f, 30.0f);
     CHECK(outMid.audible && outMid.gain < outNearRight.gain);
 
-    // Out of range (32m > 30m) -> silent
+    // Out of range (32m > 30m) -> silent, then return into car -> restored at full clarity
     auto outFar = vice_radio::computeSpatialParams(
         false, true, {0, 0, 0}, {0, 32.0f, 0}, {0, 0, 1.5f}, 0.0f, 0.8f, 30.0f);
     CHECK(!outFar.audible && outFar.gain < 0.001f);
-    std::printf("[PASS] 3D spatial math (in-car, outside distance fade, L/R panning) verified\n");
+    auto backInCar = vice_radio::computeSpatialParams(
+        true, true, {0, 32.0f, 0}, {0, 32.0f, 0}, {0, 27.0f, 2.0f}, 0.0f, 0.8f, 30.0f);
+    CHECK(backInCar.audible && std::fabs(backInCar.gain - 0.8f) < 0.01f && std::fabs(backInCar.muffle) < 0.001f);
+    std::printf("[PASS] 3D spatial math (in-car, outside distance fade, L/R panning, return-to-car) verified\n");
 
     // 4. 2-Pole Low-Pass Cabin Muffling DSP (10 kHz treble suppressed much more than 150 Hz bass)
     constexpr size_t kFrames = 8192;

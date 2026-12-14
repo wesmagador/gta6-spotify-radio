@@ -49,6 +49,7 @@ struct RadioConfig {
     float outsideRangeMeters = 30.0f;
     bool playOutsideCar = true;
     bool showBanner = true;
+    bool autoYieldNativeRadio = false;
 
     vice_radio::SpotifyMode spotifyMode = vice_radio::SpotifyMode::Premium;
     std::string spotifyPlaylist = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
@@ -74,6 +75,7 @@ std::atomic<bool> g_shuffle{true};
 std::atomic<float> g_outsideRange{30.0f};
 std::atomic<bool> g_playOutsideCar{true};
 std::atomic<bool> g_showBanner{true};
+std::atomic<bool> g_autoYieldNative{false};
 std::atomic<bool> g_inVehicle{false};
 
 std::atomic<bool> g_reqApplyState{true};
@@ -110,6 +112,7 @@ void writeIniDefaultsIfMissing() {
         WritePrivateProfileStringA("vice_radio", "outside_range_meters", "30", g_iniPath.c_str());
         WritePrivateProfileStringA("vice_radio", "play_outside_car", "1", g_iniPath.c_str());
         WritePrivateProfileStringA("vice_radio", "show_banner", "1", g_iniPath.c_str());
+        WritePrivateProfileStringA("vice_radio", "auto_yield_native_radio", "0", g_iniPath.c_str());
     }
     if (getIniString("spotify", "spotify_mode", "", g_iniPath.c_str()).empty()) {
         WritePrivateProfileStringA("spotify", "spotify_mode", "premium", g_iniPath.c_str());
@@ -158,6 +161,7 @@ void loadConfig() {
     g_cfg.outsideRangeMeters = static_cast<float>(std::clamp(range, 5, 100));
     g_cfg.playOutsideCar = GetPrivateProfileIntA("vice_radio", "play_outside_car", 1, g_iniPath.c_str()) != 0;
     g_cfg.showBanner = GetPrivateProfileIntA("vice_radio", "show_banner", 1, g_iniPath.c_str()) != 0;
+    g_cfg.autoYieldNativeRadio = GetPrivateProfileIntA("vice_radio", "auto_yield_native_radio", 0, g_iniPath.c_str()) != 0;
 
     std::string modeStr = getIniString("spotify", "spotify_mode", "premium", g_iniPath.c_str());
     g_cfg.spotifyMode = vice_radio::parseSpotifyMode(modeStr);
@@ -177,6 +181,7 @@ void loadConfig() {
     g_outsideRange.store(g_cfg.outsideRangeMeters);
     g_playOutsideCar.store(g_cfg.playOutsideCar);
     g_showBanner.store(g_cfg.showBanner);
+    g_autoYieldNative.store(g_cfg.autoYieldNativeRadio);
 }
 
 void saveConfig() {
@@ -507,6 +512,7 @@ void scriptMain() {
     bool prevAudible = true;
     int prevAppliedStation = -1;
     uint64_t lastMp3Seq = 0;
+    ULONGLONG enteredVehAtMs = 0;
 
     while (g_running.load()) {
         if (g_carouselOpen.load()) {
@@ -542,15 +548,17 @@ void scriptMain() {
                 g_lastVehPos = {vp.x, vp.y, vp.z};
                 vehAlive = true;
             }
-            // Detect if player retuned Rockstar's native radio wheel -> yield back to Rádio do Jogo
-            int nativeIdx = AUDIO::GET_PLAYER_RADIO_STATION_INDEX();
             if (!prevInVeh) {
+                enteredVehAtMs = GetTickCount64();
+                g_lastNativeStationIdx = AUDIO::GET_PLAYER_RADIO_STATION_INDEX();
+            } else if (g_autoYieldNative.load() && !g_carouselOpen.load() &&
+                       (GetTickCount64() - enteredVehAtMs > 3500)) {
+                int nativeIdx = AUDIO::GET_PLAYER_RADIO_STATION_INDEX();
+                bool validIdxChanged = (g_lastNativeStationIdx >= 0 && g_lastNativeStationIdx != 255 &&
+                                        nativeIdx >= 0 && nativeIdx != 255 &&
+                                        nativeIdx != g_lastNativeStationIdx);
                 g_lastNativeStationIdx = nativeIdx;
-            } else if (!g_carouselOpen.load()) {
-                bool nativeRetuned = (AUDIO::IS_RADIO_RETUNING() != 0) ||
-                                     (nativeIdx != g_lastNativeStationIdx && nativeIdx >= 0 && nativeIdx != 255);
-                g_lastNativeStationIdx = nativeIdx;
-                if (nativeRetuned && (g_station.load() == STATION_CLASSICS || g_station.load() == STATION_TOPS)) {
+                if (validIdxChanged && (g_station.load() == STATION_CLASSICS || g_station.load() == STATION_TOPS)) {
                     selectStation(STATION_NATIVE, false);
                 }
             }
@@ -566,6 +574,7 @@ void scriptMain() {
         }
 
         if (inVeh && !prevInVeh) {
+            g_reqApplyState.store(true);
             int st = g_station.load();
             if (st == STATION_CLASSICS || st == STATION_TOPS) {
                 triggerCarouselFlash(3200);

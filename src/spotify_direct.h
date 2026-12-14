@@ -294,6 +294,7 @@ public:
 
     void shutdown() {
         if (!running_.exchange(false)) return;
+        hasFreeLoaded_.store(false);
         cv_.notify_all();
         if (httpThread_.joinable()) httpThread_.join();
         if (worker_.joinable()) worker_.join();
@@ -308,7 +309,11 @@ public:
             launchEdgeRequested_.store(true);
         }
         if (!usingPremiumSdk()) {
-            enqueueFreeCmd(FreeCmd::PLAY);
+            if (hasFreeLoaded_.load() && freePlayer_.isPaused()) {
+                freePlayer_.setPaused(false);
+            } else if (!hasFreeLoaded_.load() || !freePlayer_.isPlaying()) {
+                enqueueFreeCmd(FreeCmd::PLAY);
+            }
         }
         cv_.notify_one();
     }
@@ -324,6 +329,7 @@ public:
     void stop() {
         wantActive_.store(false);
         wantPaused_.store(false);
+        hasFreeLoaded_.store(false);
         if (!usingPremiumSdk()) {
             freePlayer_.stop();
         }
@@ -424,6 +430,7 @@ private:
     std::atomic<bool> wantPaused_{false};
     std::atomic<bool> shuffle_{true};
     std::atomic<bool> launchEdgeRequested_{false};
+    std::atomic<bool> hasFreeLoaded_{false};
 
     std::atomic<float> gain_{0.8f};
     std::atomic<float> pan_{0.0f};
@@ -598,6 +605,7 @@ private:
                     lastTempFile_ = localMp3;
                     freePlayer_.setSpatial(gain_.load(), pan_.load(), muffle_.load());
                     freePlayer_.playFile(localMp3);
+                    hasFreeLoaded_.store(true);
                     if (wantPaused_.load()) freePlayer_.setPaused(true);
                     return;
                 }
